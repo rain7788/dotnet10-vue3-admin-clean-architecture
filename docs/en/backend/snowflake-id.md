@@ -21,13 +21,34 @@ var id = IdGen.NextId();
 
 ## Configuration
 
+### WorkerId Allocated by Redis
+
 ```csharp
-// Program.cs — set WorkerId
-var options = new IdGeneratorOptions { WorkerId = 1 };
-YitIdHelper.SetIdGenerator(options);
+// Program.cs
+Redis.Initialize(redisConnection);
+SnowflakeIdGenerator.Initialize(Redis.Client);
 ```
 
-In Kubernetes, `WorkerId` can be derived from the Pod hostname or environment variable to ensure uniqueness across replicas.
+Each instance gets a unique WorkerId from an atomic Redis `INCR` plus modulo:
+
+```csharp
+private static ushort AllocateWorkerId(RedisClient client)
+{
+    const string redisKey = "art:snowflake:workerid";
+    var counter = client.IncrBy(redisKey, 1);
+    return (ushort)(counter % (MaxWorkerId + 1)); // cycles through 0-63
+}
+```
+
+Redis is a required dependency: the app fails at startup when `ConnectionStrings:Redis` is missing, and also when Redis is unreachable while allocating the WorkerId. This prevents several instances from sharing a WorkerId and generating duplicate IDs.
+
+### Manual WorkerId (Tests and Tools)
+
+`SnowflakeIdGenerator.Initialize(ushort workerId)` is only for single-process scenarios such as unit tests or one-off tools:
+
+```csharp
+SnowflakeIdGenerator.Initialize(1);
+```
 
 ## Frontend Precision
 

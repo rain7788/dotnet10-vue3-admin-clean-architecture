@@ -1,17 +1,16 @@
 # 认证鉴权
 
-Art Admin 使用 **Reference Token（引用令牌）** 而非 JWT 进行认证，Token 存储在数据库 + Redis 缓存中。
+Art Admin 使用 **Reference Token（引用令牌）** 而非 JWT 进行认证。令牌只在服务端保存摘要，配合 Redis 缓存校验，并在后端按接口校验权限。
 
 ## 为什么不用 JWT？
 
 | | JWT | Reference Token |
 | --- | --- | --- |
-| Token 内容 | 携带用户信息（可解码） | 不透明字符串（`sc_` + GUID） |
+| Token 内容 | 携带用户信息（可解码） | 不透明随机字符串（`sc_` + 64 位十六进制） |
 | 即时吊销 | ❌ 无法及时失效 | ✅ 服务端删除即失效 |
-| Token 大小 | 大（包含 Payload） | 小（32 字符） |
-| 服务端状态 | 无状态 | 有状态（需要存储） |
+| 服务端状态 | 无状态 | 有状态（数据库 + Redis） |
 
-Reference Token 的优势：可以随时吊销、不泄露用户信息、Token 长度可控。
+Reference Token 的优势：可以随时吊销、不泄露用户信息。
 
 ## Token 生命周期
 
@@ -19,52 +18,94 @@ Reference Token 的优势：可以随时吊销、不泄露用户信息、Token �
 用户登录
   │
   ▼
-创建 RefreshToken（180天有效）── 存入 token_refresh 表
+创建 RefreshToken（180 天有效）── 摘要存入 token_refresh 表
+创建 AccessToken（1 小时有效）── 摘要存入 token_access 表
   │
   ▼
-创建 AccessToken（1小时有效）── 存入 token_access 表
-  │                             Token 格式：sc_{GUID}
-  ▼
-返回给客户端
+返回明文 Token 给客户端（服务端不保存明文）
   │
   ├─── 正常请求 ──► Authorization: Bearer sc_xxx
   │                   │
   │                   ▼
-  │              鉴权中间件：Redis 缓存 → DB 查询
+  │              鉴权中间件：SHA-256 摘要 → Redis 缓存 → 数据库
   │
-  ├─── Token 过期 ──► 用 RefreshToken 刷新
-  │                   创建新 AccessToken + 更新 RefreshToken
+  ├─── AccessToken 过期 ──► POST /admin/system/user/token/refresh
+  │                          轮换 RefreshToken：旧 RefreshToken 立即失效，返回新的一对 Token
   │
-  └─── 退出登录 ──► 将 Token 过期时间设为当前时间
+  └─── 退出登录 ──► POST /admin/system/user/logout
+                     吊销当前 AccessToken 和对应的 RefreshToken，并清除 Redis 缓存
 ```
+
+- **只存摘要**：`token_access.token` 和 `token_refresh.token` 保存 `TokenHelper.Hash(token)`（SHA-256，Base64Url 无填充，43 个字符）。数据库泄露不会直接暴露可用的 Token。
+- **刷新令牌轮换**：刷新在事务中以“Id + 旧摘要”做条件更新，同一个 RefreshToken 并发刷新只有一次成功；已禁用的用户无法刷新。
+- **会话吊销**：修改密码会吊销该用户的其他会话（保留当前会话）；管理员重置密码、禁用或删除用户会吊销该用户的全部会话。
+- **过期清理**：`DailyWorker.ClearExpiredTokens` 每天凌晨清理过期超过 7 天的 Token 记录。
+
+::: warning 升级已有数据库
+从明文 Token 升级时需执行 `database/migrations/20261207_hash_tokens.sql`，把已签发的 Token 就地转换为摘要，现有会话保持有效。未执行时旧会话失效，用户重新登录即可。
+:::
 
 ## 鉴权中间件流程
 
 ```csharp
-public async Task Invoke(HttpContext context, ArtDbContext dbContext,
-    RequestContext requestContext, RedisClient cache)
+public async Task Invoke(HttpContext context, ArtDbContext dbContext, RequestContext requestContext,
+    IAuthCache cache, PermissionChecker permissionChecker)
 {
-    // 1. 获取路由元数据（是否需要鉴权）
-    var apiMeta = context.GetEndpoint()?.Metadata.GetMetadata<ApiMeta>();
-
-    // 2. 提取 Token
-    var token = ExtractToken(context); // Authorization: Bearer sc_xxx
-
-    // 3. 提取租户信息
-    ExtractTenantId(context, requestContext);
-
-    // 4. 如果需要鉴权
-    if (requiredTokenType != TokenType.无)
-    {
-        // Token → MD5 Hash → Redis 缓存查询 → DB 查询
-        var userInfo = await GetUserInfo(token, dbContext, cache);
-        PopulateContext(requestContext, userInfo);
-    }
-
-    // 5. 异步更新用户活跃时间（不阻塞主流程）
-    _ = UpdateLastActiveTimeAsync(tokenType, userId);
-
+    // 1. 读取路由元数据：ApiMeta（Token 类型）和 PermissionMeta（接口权限）
+    // 2. 提取 Token：Authorization: Bearer sc_xxx
+    // 3. 需要鉴权时：Token 摘要 → Redis 缓存 → 数据库，校验过期时间并填充 RequestContext
+    //    声明了接口权限的接口一律要求平台端登录，即使被误标记为匿名
+    // 4. 确定租户（见多租户文档）
+    // 5. 接口权限校验：没有任一所需权限时返回 403（超级管理员直接放行）
     await _next(context);
+}
+```
+
+Redis 缓存的过期时间不会超过 Token 本身的剩余有效期，缓存中的会话也会按过期时间校验。
+
+## 接口权限
+
+后端按接口校验权限，前端隐藏按钮只是交互优化，不能替代后端校验。
+
+权限标识来自 `sys_menu.code`（页面）和 `sys_permission.code`（按钮），统一定义在 `PermissionCodes`：
+
+```csharp
+userGroup.MapPost("list", ...)
+    .RequirePermission(PermissionCodes.UserPage);                          // 用户管理页面
+
+userGroup.MapPost("update", ...)
+    .RequirePermission(PermissionCodes.UserAdd, PermissionCodes.UserEdit); // 拥有任一权限即可
+
+// 也可以加在分组上，对分组内所有接口生效（Demo 路由即如此）
+var demo = group.MapGroup("demo/queue").RequirePermission(PermissionCodes.DemoMessageQueuePage);
+```
+
+- 用户的权限 = 其**启用**角色关联的**启用**菜单和按钮权限的编码；禁用的角色不会授予任何权限。
+- `RequirePermission` 传入多个编码时，拥有任意一个即可访问；超级管理员直接放行。
+- 新增和编辑共用一个接口时，Service 内部还会按 `Id` 是否存在分别校验新增或编辑权限。
+- 非超级管理员不能修改超级管理员，不能分配自己未拥有的角色、菜单或按钮权限，也不能删除当前登录用户。
+- `/admin/*` 下新增接口必须声明 `RequirePermission`，或加入架构测试中的“仅需登录”白名单（如获取个人信息、退出登录、修改密码），否则测试失败。
+
+## 密码与登录防护
+
+- 密码使用 ASP.NET Core Identity 的 `PasswordHasher`（PBKDF2 + 随机盐）存储，长度要求 6~128 位。
+- 旧版 SHA-256 哈希仍可登录，登录成功后自动升级为新格式。
+- 同一“用户名 + IP”在 24 小时内连续失败 10 次后锁定，成功登录后重置计数；演示模式下不锁定。
+- 用户名不存在、密码错误统一返回“用户名或密码错误”，账号禁用只在密码正确后提示，避免枚举账号。
+
+::: warning 初始账号
+种子数据中的初始账号为 `admin / 123456`，部署到正式环境后请立即修改密码。
+:::
+
+## 代理与客户端 IP
+
+登录失败计数和日志依赖客户端 IP。服务只信任 `Settings:TrustedProxyNetworks` 中网段发来的 `X-Forwarded-For`，默认是本机和私有网段（`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`）。反向代理不在这些网段时需要显式配置：
+
+```json
+{
+  "Settings": {
+    "TrustedProxyNetworks": ["10.42.0.0/16"]
+  }
 }
 ```
 
@@ -75,13 +116,13 @@ public async Task Invoke(HttpContext context, ArtDbContext dbContext,
 ```csharp
 public class RequestContext
 {
-    public long Id { get; set; }         // 用户 ID
-    public string? Name { get; set; }    // 用户名
-    public string? Account { get; set; } // 账号
-    public bool IsSuper { get; set; }    // 是否超管
-    public string TenantId { get; set; } // 租户 ID
-    public string RequestId { get; set; }// 请求追踪 ID
+    public long Id { get; set; }            // 用户 ID
+    public string? Name { get; set; }       // 用户名
+    public bool IsSuper { get; set; }       // 是否超管
+    public string TenantId { get; set; }    // 租户 ID
+    public string RequestId { get; set; }   // 请求追踪 ID
     public string? RequestIp { get; set; }
+    public string? AccessToken { get; set; }
 }
 ```
 

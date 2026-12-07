@@ -23,14 +23,17 @@ public class UserRouter : IAdminRouterBase
 
         g.MapPost("list", async (UserListRequest req, UserService svc)
             => await svc.GetListAsync(req))
+            .RequirePermission(PermissionCodes.UserPage)
             .WithSummary("User List");
 
         g.MapPost("save", async (UserSaveRequest req, UserService svc)
             => await svc.SaveAsync(req))
+            .RequirePermission(PermissionCodes.UserAdd, PermissionCodes.UserEdit)
             .WithSummary("Add/Edit User");
 
         g.MapDelete("{id}", async (long id, UserService svc)
             => await svc.DeleteAsync(id))
+            .RequirePermission(PermissionCodes.UserDelete)
             .WithSummary("Delete User");
     }
 }
@@ -48,6 +51,18 @@ g.MapPost("list", async (UserListRequest req, UserService svc)
 // ❌ Wrong — GET with query params
 g.MapGet("list", async ([AsParameters] UserListRequest req, UserService svc)
     => await svc.GetListAsync(req));
+```
+
+Services normalize paging with `Paging.Normalize`: a page index below 1 becomes 1, and the page size is clamped to 1–100 (default 20). When the sort key can repeat, add `Id` as a secondary sort so pages stay stable:
+
+```csharp
+var (pageIndex, pageSize) = Paging.Normalize(request.PageIndex, request.PageSize);
+var items = await query
+    .OrderByDescending(x => x.CreatedTime)
+    .ThenByDescending(x => x.Id)
+    .Skip(Paging.Skip(pageIndex, pageSize))
+    .Take(pageSize)
+    .ToListAsync();
 ```
 
 ### Service Injection via Lambda Parameters
@@ -72,6 +87,16 @@ g.MapGet("public-data", ...)
 g.MapGet("public-data", ...)
     .WithMetadata(new ApiMeta { AuthType = TokenType.无 });
 ```
+
+### Endpoint Metadata Extensions
+
+| Extension | Purpose |
+| --- | --- |
+| `RequirePermission(params string[] codes)` | Endpoint permission; any one of the codes grants access. See [Authentication](./authentication#endpoint-permissions) |
+| `SkipBodyLogging()` | Don't log request and response bodies, for endpoints carrying credentials such as login, change password and token refresh |
+| `SkipRequestLogging()` | Don't write request logs for successful calls, for high-frequency probes such as health checks; failures are still logged |
+
+Every `/admin/*` endpoint must declare `RequirePermission` or be on the "login only" allow list in the architecture tests, otherwise the tests fail.
 
 ## Multi-Client Support
 

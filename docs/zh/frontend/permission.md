@@ -1,6 +1,10 @@
 # 权限控制
 
-Art Admin 使用 `v-auth` 指令实现按钮级权限控制，权限标识由后端 `sys_menu` 表的 `auth_mark` 字段管理。
+Art Admin 使用 `v-auth` 指令实现按钮级权限控制。按钮权限标识即后端 `sys_permission.code`，由菜单接口以 `authMark` 返回。
+
+::: warning 前端控制只影响显示
+隐藏按钮只是交互优化。后端会对每个接口单独校验权限（`RequirePermission`），没有权限的请求返回 403，详见[认证鉴权](/zh/backend/authentication#接口权限)。新增按钮时，前端 `v-auth` 和后端接口应使用同一个权限编码。
+:::
 
 ## v-auth 指令
 

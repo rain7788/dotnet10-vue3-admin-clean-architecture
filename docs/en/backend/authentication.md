@@ -1,106 +1,155 @@
 # Authentication
 
-Art Admin uses **JWT Token** authentication with multi-client Token type support.
+Art Admin authenticates with **Reference Tokens** instead of JWT. The server stores only token digests, validates them through a Redis cache, and enforces permissions per endpoint on the backend.
 
-## Token Types
+## Why Not JWT?
 
-| Type | Routes | Scenario |
+| | JWT | Reference Token |
 | --- | --- | --- |
-| Platform Token | `/admin/*` | Backend admin users |
-| Client Token | `/app/*` | Mobile/client users |
-| None | `/common/*` | Public APIs |
+| Content | Carries user data (decodable) | Opaque random string (`sc_` + 64 hex chars) |
+| Instant revocation | ❌ Not possible until expiry | ✅ Invalid as soon as the server deletes it |
+| Server state | Stateless | Stateful (database + Redis) |
 
-## Authentication Flow
+Reference Tokens can be revoked at any time and leak no user information.
+
+## Token Lifecycle
 
 ```
-1. Login → Verify credentials → Generate Token (contains userId + tenantId + tokenType)
-2. Request → Authorization Header → Token Middleware
-3. Middleware → Validate Token → Extract userId → Fill RequestContext
-4. Service → Use _user.Id to access current user
+User login
+  │
+  ▼
+Create RefreshToken (valid 180 days) ── digest stored in token_refresh
+Create AccessToken (valid 1 hour)    ── digest stored in token_access
+  │
+  ▼
+Return plaintext tokens to the client (the server never stores plaintext)
+  │
+  ├─── Normal request ──► Authorization: Bearer sc_xxx
+  │                         │
+  │                         ▼
+  │                    Auth middleware: SHA-256 digest → Redis cache → database
+  │
+  ├─── AccessToken expired ──► POST /admin/system/user/token/refresh
+  │                             Rotates the RefreshToken: the old one is invalid immediately, a new pair is returned
+  │
+  └─── Logout ──► POST /admin/system/user/logout
+                   Revokes the current AccessToken and its RefreshToken and clears the Redis cache
 ```
 
-## Token Service
+- **Digests only**: `token_access.token` and `token_refresh.token` hold `TokenHelper.Hash(token)` (SHA-256, unpadded Base64Url, 43 chars). A database leak does not expose usable tokens.
+- **Refresh token rotation**: refresh runs in a transaction with a conditional update on "Id + old digest", so concurrent refreshes with the same RefreshToken succeed only once. Disabled users cannot refresh.
+- **Session revocation**: changing your password revokes your other sessions (the current one is kept). An admin resetting a password, disabling a user or deleting a user revokes all of that user's sessions.
+- **Cleanup**: `DailyWorker.ClearExpiredTokens` deletes tokens that expired more than 7 days ago, early every morning.
+
+::: warning Upgrading an existing database
+When upgrading from plaintext tokens, run `database/migrations/20261207_hash_tokens.sql`. It converts issued tokens to digests in place so existing sessions stay valid. If you skip it, old sessions become invalid and users simply log in again.
+:::
+
+## Auth Middleware Flow
 
 ```csharp
-public class TokenService
+public async Task Invoke(HttpContext context, ArtDbContext dbContext, RequestContext requestContext,
+    IAuthCache cache, PermissionChecker permissionChecker)
 {
-    public string GenerateToken(long userId, string? tenantId, TokenType type)
-    {
-        // Generate JWT containing userId, tenantId, tokenType
-        // Return token string
-    }
-
-    public TokenPayload? ValidateToken(string token)
-    {
-        // Validate and parse Token
-        // Return payload or null if invalid
-    }
+    // 1. Read endpoint metadata: ApiMeta (token type) and PermissionMeta (endpoint permissions)
+    // 2. Extract the token: Authorization: Bearer sc_xxx
+    // 3. If auth is required: token digest → Redis cache → database, check expiry, fill RequestContext
+    //    Endpoints that declare permissions always require a platform login, even if marked anonymous
+    // 4. Resolve the tenant (see Multi-Tenancy)
+    // 5. Permission check: 403 if the user has none of the required permissions (super admins pass)
+    await _next(context);
 }
 ```
 
-## Using Current User in Services
+The Redis cache TTL never exceeds the token's remaining lifetime, and cached sessions are also checked against their expiry time.
+
+## Endpoint Permissions
+
+Permissions are enforced per endpoint on the backend. Hiding buttons on the frontend only improves the UX and is not a substitute.
+
+Permission codes come from `sys_menu.code` (pages) and `sys_permission.code` (buttons), and are defined in `PermissionCodes`:
+
+```csharp
+userGroup.MapPost("list", ...)
+    .RequirePermission(PermissionCodes.UserPage);                          // User management page
+
+userGroup.MapPost("update", ...)
+    .RequirePermission(PermissionCodes.UserAdd, PermissionCodes.UserEdit); // Any one of them is enough
+
+// It can also be applied to a group, covering every endpoint in it (as the demo routes do)
+var demo = group.MapGroup("demo/queue").RequirePermission(PermissionCodes.DemoMessageQueuePage);
+```
+
+- A user's permissions are the codes of the **active** menus and buttons linked to the user's **active** roles. Disabled roles grant nothing.
+- When `RequirePermission` lists several codes, any one of them grants access. Super admins always pass.
+- When one endpoint handles both create and edit, the service also checks the add or edit permission depending on whether `Id` is present.
+- Non-super users cannot modify a super admin, cannot assign roles, menus or buttons they don't hold themselves, and cannot delete the currently logged-in user.
+- Every new `/admin/*` endpoint must declare `RequirePermission` or be added to the "login only" allow list in the architecture tests (for example user info, logout, change password). Otherwise the tests fail.
+
+## Passwords and Login Protection
+
+- Passwords are stored with ASP.NET Core Identity's `PasswordHasher` (PBKDF2 with a random salt) and must be 6–128 characters.
+- Legacy SHA-256 hashes still work and are upgraded to the new format automatically on a successful login.
+- 10 consecutive failures for the same "username + IP" within 24 hours lock further attempts. A successful login resets the counter. Demo mode does not lock.
+- Unknown usernames and wrong passwords both return "invalid username or password". A disabled account is only reported after the correct password, so accounts cannot be enumerated.
+
+::: warning Initial account
+The seed data creates `admin / 123456`. Change the password right after deploying to a real environment.
+:::
+
+## Proxies and Client IP
+
+Login failure counting and logs depend on the client IP. The service only trusts `X-Forwarded-For` from networks listed in `Settings:TrustedProxyNetworks`. The default is localhost plus the private ranges (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`). Configure it explicitly when your reverse proxy is elsewhere:
+
+```json
+{
+  "Settings": {
+    "TrustedProxyNetworks": ["10.42.0.0/16"]
+  }
+}
+```
+
+## RequestContext
+
+After authentication, user info is filled into `RequestContext` (Scoped):
+
+```csharp
+public class RequestContext
+{
+    public long Id { get; set; }            // User ID
+    public string? Name { get; set; }       // Username
+    public bool IsSuper { get; set; }       // Is super admin
+    public string TenantId { get; set; }    // Tenant ID
+    public string RequestId { get; set; }   // Request trace ID
+    public string? RequestIp { get; set; }
+    public string? AccessToken { get; set; }
+}
+```
+
+Inject it directly in services:
 
 ```csharp
 [Service(ServiceLifetime.Scoped)]
-public class OrderService
+public class SysUserService
 {
-    private readonly ArtDbContext _db;
     private readonly RequestContext _user;
 
-    public OrderService(ArtDbContext db, RequestContext user)
+    public async Task<UserInfoResponse> GetCurrentUserAsync()
     {
-        _db = db;
-        _user = user;
-    }
-
-    public async Task<object> GetMyOrdersAsync()
-    {
-        // _user.Id is automatically available after authentication
-        var orders = await _db.Orders
-            .Where(x => x.UserId == _user.Id)
-            .ToListAsync();
-        return orders;
+        // Use the current user's ID directly
+        var user = await _db.SysUser
+            .Where(x => x.Id == _user.Id)
+            .FirstOrDefaultAsync();
     }
 }
 ```
 
-## Route Auth Configuration
+## Token Isolation per Client
 
-### Default Behavior
+| Token type | Route prefix | Router interface |
+| --- | --- | --- |
+| Platform token | `/admin/*` | `IAdminRouterBase` |
+| Client token | `/app/*` | `IAppRouterBase` |
+| No token | `/common/*` | `ICommonRouterBase` |
 
-Routes implement the corresponding interface to get the right auth:
-
-```csharp
-// Requires Platform Token
-public class UserRouter : IAdminRouterBase { }
-
-// Requires Client Token
-public class AppOrderRouter : IAppRouterBase { }
-
-// No auth required
-public class PublicRouter : ICommonRouterBase { }
-```
-
-### Override per Endpoint
-
-```csharp
-// Skip auth for specific endpoint
-g.MapGet("public-info", ...)
-    .AllowAnonymous();
-
-// Or set auth type via ApiMeta
-g.MapGet("public-info", ...)
-    .WithMetadata(new ApiMeta { AuthType = TokenType.无 });
-```
-
-## Password Handling
-
-Passwords are hashed using `PasswordHelper`:
-
-```csharp
-// Hash password
-var hash = PasswordHelper.HashPassword("raw_password");
-
-// Verify password
-var isValid = PasswordHelper.VerifyPassword("raw_password", hash);
-```
+Platform and client tokens use different `TokenType` values and cannot be used interchangeably.

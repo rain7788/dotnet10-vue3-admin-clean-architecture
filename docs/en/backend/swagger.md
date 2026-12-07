@@ -55,6 +55,16 @@ builder.Services.AddSwaggerSloop();
 app.UseSwaggerSloop();
 ```
 
+### When It Is Enabled
+
+Swagger is enabled when any of the following holds. It is off by default in production so the full API list isn't exposed:
+
+| Condition | Notes |
+| --- | --- |
+| Development environment | `ASPNETCORE_ENVIRONMENT=Development` |
+| Demo mode | `Settings:DemoMode = true` |
+| Explicitly enabled | `Settings:EnableSwagger = true` (or the env var `Settings__EnableSwagger=true`) |
+
 ## Common Annotations
 
 | Method | Purpose |

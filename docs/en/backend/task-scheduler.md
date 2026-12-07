@@ -94,6 +94,18 @@ public class TaskConfiguration : ITaskConfigurationProvider
 }
 ```
 
+Built-in tasks:
+
+| Task | Type | Schedule | Notes |
+| --- | --- | --- | --- |
+| `DailyWorker.ClearLogs` | Recurring | Daily, 2–3 AM | Drops log tables older than 30 days |
+| `DailyWorker.ClearExpiredTokens` | Recurring | Daily, 3–4 AM | Deletes tokens expired for more than 7 days |
+| `DailyWorker.TestGracefulShutdown` | Recurring | Every 15s | Verifies graceful shutdown; **registered only in Development** |
+| `demo.queue.consume` | LongRunning | Continuous | Demo message queue consumer |
+| `demo.delay-queue.consume` | LongRunning | Continuous | Demo delay queue consumer |
+
+The demo queue consumers start by default to support the demo pages. Turn them off in real projects with `Settings:EnableDemoWorkers = false` (or the env var `Settings__EnableDemoWorkers=false`).
+
 ## Core Features
 
 ### Distributed Lock Deduplication

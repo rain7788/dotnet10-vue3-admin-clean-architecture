@@ -35,10 +35,11 @@ public class SysUserRouter : IAdminRouterBase
             .WithGroupName(ApiGroups.Admin)
             .WithTags("系统用户");
 
-        // 登录（覆盖鉴权 — 无需 Token）
+        // 登录（覆盖鉴权 — 无需 Token；请求含密码，不记录正文）
         g.MapPost("login", async (LoginRequest req, SysUserService svc) =>
             await svc.LoginAsync(req))
             .WithMetadata(new ApiMeta { AuthType = TokenType.无 })
+            .SkipBodyLogging()
             .WithSummary("登录");
 
         // 获取当前用户信息（默认需要平台 Token）
@@ -46,17 +47,19 @@ public class SysUserRouter : IAdminRouterBase
             await svc.GetCurrentUserAsync())
             .WithSummary("获取当前用户信息");
 
-        // 获取用户列表（POST 传分页 + 筛选参数）
+        // 获取用户列表（POST 传分页 + 筛选参数；需要用户管理页面权限）
         g.MapPost("list", async (UserListRequest req, SysUserService svc) =>
             await svc.GetUserListAsync(req))
+            .RequirePermission(PermissionCodes.UserPage)
             .WithSummary("获取用户列表");
 
-        // 删除用户
+        // 删除用户（需要删除按钮权限）
         g.MapDelete("{id}", async (long id, SysUserService svc) =>
         {
             await svc.DeleteUserAsync(id);
             return Results.Ok(new { message = "删除成功" });
         })
+            .RequirePermission(PermissionCodes.UserDelete)
             .WithSummary("删除用户");
     }
 }
@@ -86,6 +89,16 @@ g.MapPost("list", async (UserListRequest req, SysUserService svc) =>
 .AllowAnonymous()
 ```
 
+### 接口元数据扩展
+
+| 扩展方法 | 作用 |
+| --- | --- |
+| `RequirePermission(params string[] codes)` | 接口权限，拥有任一权限标识即可访问，详见[认证鉴权](./authentication#接口权限) |
+| `SkipBodyLogging()` | 不记录请求体和响应体，用于登录、改密、刷新 Token 等包含凭据的接口 |
+| `SkipRequestLogging()` | 成功请求不写请求日志，用于健康检查等高频探针接口；失败仍会记录 |
+
+`/admin/*` 下的接口必须声明 `RequirePermission`，或加入架构测试的“仅需登录”白名单，否则测试失败。
+
 ### Swagger 分组
 
 每个路由接口对应一个 Swagger 文档分组：
@@ -106,4 +119,16 @@ g.MapPost("list", async (UserListRequest req, SysUserService svc) => ...)
 
 // ❌ 避免：GET + 多个 QueryString
 g.MapGet("list", async (string? keyword, int? status, int? page) => ...)
+```
+
+分页参数在 Service 中统一用 `Paging.Normalize` 归一化：页码小于 1 按 1 处理，每页条数限制在 1~100（默认 20）。排序字段可能重复时追加 `Id` 作为次级排序，保证翻页结果稳定：
+
+```csharp
+var (pageIndex, pageSize) = Paging.Normalize(request.PageIndex, request.PageSize);
+var items = await query
+    .OrderByDescending(x => x.CreatedTime)
+    .ThenByDescending(x => x.Id)
+    .Skip(Paging.Skip(pageIndex, pageSize))
+    .Take(pageSize)
+    .ToListAsync();
 ```

@@ -1,112 +1,81 @@
 # 日志系统
 
-Art Admin 使用 **Serilog** 日志框架，自研 **按天分表 MySQL Sink**，支持批量写入与自动建表。
+Art Admin 使用 **Serilog** 日志框架，自研 **按天分表 MySQL Sink**，在采集阶段脱敏，使用有界队列批量写入并自动建表。
 
 ## 架构一览
 
 ```
-应用日志 → Serilog Pipeline → DailyMySqlSink → app_log_yyyyMMdd 表
-HTTP 请求日志 → RequestResponseLoggingMiddleware → request_log_yyyyMMdd 表
+HTTP 请求 → RequestResponseLoggingMiddleware（读取并脱敏请求/响应正文，写入 DiagnosticContext）
+         → UseSerilogRequestLogging（请求结束时生成一条请求日志）
+应用日志 ─┘
+         → Serilog Pipeline → DailyMySqlSink（有界队列 + 批量写入）→ logs_yyyyMMdd 表
 ```
 
 ## 按天分表
 
-每天的日志写入独立的表（如 `app_log_20250315`），好处是：
+每天的日志写入独立的表（如 `logs_20250315`），好处是：
 
 - **查询快** — 只扫当天分表，不受历史数据影响
 - **清理简单** — 直接 `DROP TABLE` 老表，无需 DELETE
 - **运维友好** — 单表体积可控
 
-### 自动建表
-
-```csharp
-// DailyLogTableManager 自动管理每日分表
-public class DailyLogTableManager
-{
-    // 缓存已创建的表名，避免重复建表
-    private readonly HashSet<string> _createdTables = [];
-
-    public async Task EnsureTableAsync(string dateStr)
-    {
-        var tableName = $"app_log_{dateStr}";
-        if (_createdTables.Contains(tableName)) return;
-
-        // CREATE TABLE IF NOT EXISTS ...
-        await CreateTableAsync(tableName);
-        _createdTables.Add(tableName);
-    }
-}
-```
+`DailyLogTableManager` 负责表名（`logs_yyyyMMdd`）、自动建表（`CREATE TABLE IF NOT EXISTS`）和删除旧表，并缓存已创建的表名避免重复建表。
 
 ## DailyMySqlSink
 
-实现 Serilog `IBatchedLogEventSink`，批量写入日志：
-
 ```csharp
-public class DailyMySqlSink : IBatchedLogEventSink
-{
-    public async Task EmitBatchAsync(IReadOnlyCollection<LogEvent> batch)
-    {
-        // 按日期分组
-        var groups = batch.GroupBy(e => e.Timestamp.ToString("yyyyMMdd"));
-
-        foreach (var group in groups)
-        {
-            await _tableManager.EnsureTableAsync(group.Key);
-            await BulkInsertAsync($"app_log_{group.Key}", group);
-        }
-    }
-}
+// Program.cs
+Log.Logger = new LoggerConfiguration()
+    .ReadFrom.Configuration(builder.Configuration)
+    .Enrich.FromLogContext()
+    .WriteTo.Console()
+    .WriteTo.DailyMySQL(connectionString!) // 按天分表写入 MySQL
+    .CreateLogger();
 ```
 
-### 批量写入配置
+- **有界队列**：日志先进入容量 10,000 的内存队列，后台消费者按批写入（默认每批 50 条，最长等待 2 秒），请求线程不等待数据库。
+- **背压保护**：队列满时丢弃新日志并累计 `DroppedCount`，不会因为数据库变慢拖垮请求；写入失败的批次累计到 `FailedCount`。
+- **退出时排空**：应用停止时最多等待 10 秒把队列中的日志写完。
+
+## 请求日志与脱敏
+
+`RequestResponseLoggingMiddleware` 把请求和响应正文写入 Serilog `DiagnosticContext`，由 `UseSerilogRequestLogging` 生成的请求日志一并落库。
+
+记录规则：
+
+- 只记录 JSON 正文，其他类型只记录 `[content-type 正文未记录]` 占位；请求体和响应体各最多记录 10KB。
+- 响应正文边写边捕获，不改变响应流，不会把大响应整体缓存在内存中。
+- 正文和 Query 在**写入日志前**脱敏，数据库中不保存明文凭据。
+
+脱敏规则（`SensitiveDataMasker`）：
+
+| 字段 | 处理 |
+| --- | --- |
+| `password`、`pwd`、`token`、`secret`、`authorization`、`apiKey`、`credential(s)` | 完全替换为 `***` |
+| 以 `password`、`pwd`、`token`、`secret`、`apikey` 结尾的字段（如 `oldPassword`、`refreshToken`） | 完全替换为 `***` |
+| `phone`、`mobile` | 保留前 3 位和后 4 位 |
+
+字段名不区分大小写，嵌套对象和数组同样生效；JSON 解析失败时按正则兜底脱敏。
+
+### 接口级控制
 
 ```csharp
-// Program.cs 中的 Serilog 配置
-.WriteTo.Sink(
-    new DailyMySqlSink(connectionString, tableManager),
-    restrictedToMinimumLevel: LogEventLevel.Information,
-    batchedSinkConfiguration: batchedSinkConfig =>
-    {
-        batchedSinkConfig.BatchSizeLimit = 50;       // 每批最多 50 条
-        batchedSinkConfig.Period = TimeSpan.FromSeconds(2); // 每 2 秒写入一次
-    }
-)
+// 包含凭据的接口：不记录正文（仍记录路径、状态码、耗时）
+g.MapPost("login", ...).SkipBodyLogging();
+
+// 高频探针：成功请求不写请求日志，失败（5xx 或异常）仍按 Error 记录
+group.MapGroup("health").SkipRequestLogging();
 ```
 
-## 请求日志中间件
+内置的登录、刷新 Token、修改密码接口已标记 `SkipBodyLogging`，健康检查接口已标记 `SkipRequestLogging`。
 
-`RequestResponseLoggingMiddleware` 记录 HTTP 请求/响应详情，支持配置排除路径：
-
-```csharp
-// 排除 Swagger / 健康检查等接口
-app.UseMiddleware<RequestResponseLoggingMiddleware>(new RequestResponseLoggingOptions
-{
-    ExcludePaths = ["/swagger", "/health", "/favicon.ico"]
-});
-```
-
-记录内容包括：
-- 请求方法、路径、Query、Body
-- 响应状态码、耗时
-- 客户端 IP、User-Agent
-- 用户 ID（如已认证）
+::: warning 历史日志
+早期版本会把登录请求等正文明文写入日志表。升级后新日志已脱敏，历史日志表中可能仍有明文密码或 Token，正式环境请评估是否删除旧日志表并轮换相关凭据。
+:::
 
 ## 日志清理
 
-配合 [定时任务](/zh/backend/task-scheduler) 自动清理过期日志表：
-
-```csharp
-// DailyWorker 中的日志清理
-public async Task ClearLogs(CancellationToken cancel)
-{
-    using var context = _contextFactory.CreateDbContext();
-    var cutoffDate = DateTime.Now.AddDays(-30); // 保留 30 天
-
-    // DROP 30 天前的分表
-    // DROP TABLE IF EXISTS app_log_20250215;
-}
-```
+配合 [定时任务](/zh/backend/task-scheduler) 自动清理过期日志表：`DailyWorker.ClearLogs` 每天凌晨 2~3 点删除 30 天前的 `logs_*` 分表。
 
 ## 日志级别配置
 
@@ -118,8 +87,7 @@ public async Task ClearLogs(CancellationToken cancel)
       "Default": "Information",
       "Override": {
         "Microsoft": "Warning",
-        "Microsoft.EntityFrameworkCore": "Warning",
-        "System": "Warning"
+        "Microsoft.EntityFrameworkCore": "Warning"
       }
     }
   }

@@ -103,6 +103,18 @@ public class TaskConfiguration : ITaskConfigurationProvider
 }
 ```
 
+内置任务：
+
+| 任务 | 类型 | 执行时间 | 说明 |
+| --- | --- | --- | --- |
+| `DailyWorker.ClearLogs` | Recurring | 每天 2~3 点 | 删除 30 天前的日志分表 |
+| `DailyWorker.ClearExpiredTokens` | Recurring | 每天 3~4 点 | 删除过期超过 7 天的 Token |
+| `DailyWorker.TestGracefulShutdown` | Recurring | 每 15 秒 | 验证优雅退出，**只在开发环境注册** |
+| `demo.queue.consume` | LongRunning | 持续 | Demo 消息队列消费者 |
+| `demo.delay-queue.consume` | LongRunning | 持续 | Demo 延迟队列消费者 |
+
+Demo 队列消费者默认启动，用于演示页面。正式项目不需要时设置 `Settings:EnableDemoWorkers = false`（或环境变量 `Settings__EnableDemoWorkers=false`）关闭。
+
 ## 核心特性
 
 ### 分布式锁防重

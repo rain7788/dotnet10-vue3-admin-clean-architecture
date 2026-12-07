@@ -29,7 +29,7 @@ public abstract class EntityBase
 
 ## 初始化
 
-### Redis 自动分配 WorkerId（推荐）
+### Redis 自动分配 WorkerId
 
 ```csharp
 // Program.cs
@@ -48,12 +48,14 @@ private static ushort AllocateWorkerId(RedisClient client)
 }
 ```
 
-### 手动指定 WorkerId
+Redis 是必需依赖：未配置 `ConnectionStrings:Redis` 时应用启动直接失败，Redis 不可达时分配 WorkerId 失败同样会中止启动，避免多个实例使用相同 WorkerId 生成重复 ID。
+
+### 手动指定 WorkerId（测试和工具）
+
+`SnowflakeIdGenerator.Initialize(ushort workerId)` 只用于单元测试或一次性工具等单进程场景：
 
 ```csharp
-// 无 Redis 时，通过环境变量指定
-var workerId = ushort.Parse(Environment.GetEnvironmentVariable("SNOWFLAKE_WORKER_ID") ?? "1");
-SnowflakeIdGenerator.Initialize(workerId);
+SnowflakeIdGenerator.Initialize(1);
 ```
 
 ## 前端精度处理

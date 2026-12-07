@@ -28,19 +28,16 @@ mysql -u root -p art < database/schemas/01_core_tables.sql
 
 # 导入种子数据
 mysql -u root -p art < database/seeds/01_sys_user.sql
-
-# 执行迁移（按顺序）
-for f in database/migrations/*.sql; do
-  mysql -u root -p art < "$f"
-done
 ```
+
+`schemas/` 和 `seeds/` 始终是最新的完整结构，全新安装只需执行这两步。`migrations/` 用于升级已有数据库，按文件名顺序执行上次升级之后新增的脚本，详见[数据库迁移](/zh/database/migration)。
 
 ## 3. 启动后端
 
 ```bash
 cd backend/Art.Api
 
-# 修改数据库连接（可选，默认 localhost:3306）
+# 修改 MySQL 和 Redis 连接（默认 localhost）。Redis 是必需依赖，未配置时启动失败
 # vim appsettings.json
 
 # 启动
@@ -75,6 +72,10 @@ pnpm dev
 | 账号 | 密码 |
 | --- | --- |
 | `admin` | `123456` |
+
+::: warning
+初始密码仅用于本地体验，部署到正式环境后请立即修改。开发环境登录页会自动预填该账号（`.env.development` 中的 `VITE_DEMO_USERNAME` / `VITE_DEMO_PASSWORD`），生产构建默认不预填。
+:::
 
 ## 目录结构速览
 

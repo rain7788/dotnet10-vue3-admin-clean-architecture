@@ -10,23 +10,23 @@ All API requests are centralized in `src/api/`. Pages must not contain inline re
 import request from '@/utils/http'
 
 // List query — POST
-export function fetchGetUserList(params: any) {
-  return request.post<any>({ url: '/admin/system/user/list', params })
+export function fetchGetUserList(params: Api.SystemManage.UserSearchParams) {
+  return request.post<Api.SystemManage.UserList>({ url: '/admin/system/user/list', params })
 }
 
 // Create/Update — POST with data
-export function fetchUpdateUser(data: any) {
-  return request.post<any>({ url: '/admin/system/user/update', data })
+export function fetchUpdateUser(data: Api.SystemManage.UpdateUserParams) {
+  return request.post<Api.SystemManage.IdResponse>({ url: '/admin/system/user/update', data })
 }
 
 // Delete — DELETE
 export function fetchDeleteUser(id: string) {
-  return request.del<any>({ url: `/admin/system/user/${id}` })
+  return request.del<Api.SystemManage.MessageResponse>({ url: `/admin/system/user/${id}` })
 }
 
 // GET query
 export function fetchGetRoleSelect() {
-  return request.get<any[]>({ url: '/admin/system/role/select' })
+  return request.get<Api.SystemManage.RoleSelectItem[]>({ url: '/admin/system/role/select' })
 }
 ```
 
@@ -53,13 +53,8 @@ export function fetchLogList(params: SysLogListRequest) {
 }
 ```
 
-::: tip Types Can Use `any`
-During rapid development, `any` is acceptable to avoid blocking:
-```ts
-export function fetchGetUserList(params: any) {
-  return request.post<any>({ url: '/admin/system/user/list', params })
-}
-```
+::: tip Type declarations
+Request and response types for the system management APIs live in the `Api.SystemManage` namespace in `src/types/api/api.d.ts` (global, no import needed). Fields match the backend models: Snowflake IDs are strings, status is `0/1`, and list responses are `{ total, items }`. Update them when backend models change instead of using `any`.
 :::
 
 ## URL Convention

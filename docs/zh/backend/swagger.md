@@ -73,6 +73,16 @@ builder.Services.AddSwaggerSloop();
 app.UseSwaggerSloop();
 ```
 
+### 启用条件
+
+Swagger 在以下任一条件满足时启用，正式生产环境默认关闭，避免暴露完整接口清单：
+
+| 条件 | 说明 |
+| --- | --- |
+| 开发环境 | `ASPNETCORE_ENVIRONMENT=Development` |
+| 演示模式 | `Settings:DemoMode = true` |
+| 显式开启 | `Settings:EnableSwagger = true`（或环境变量 `Settings__EnableSwagger=true`） |
+
 ## 常用注解
 
 | 方法 | 说明 |

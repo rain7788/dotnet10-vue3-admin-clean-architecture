@@ -23,7 +23,9 @@ migrations/
 ├── 20260217_add_delay_queue_demo_menu.sql
 ├── 20260217_add_distributed_lock_demo_menu.sql
 ├── 20260217_add_sys_user_last_active_time.sql
-└── 20260217_restore_demo_menus.sql
+├── 20260217_restore_demo_menus.sql
+├── 20261207_hash_tokens.sql
+└── 20261207_unique_rbac_codes.sql
 ```
 
 ## 迁移脚本示例
@@ -76,8 +78,17 @@ VALUES (
 
 ```bash
 # 手动执行 SQL 文件
-mysql -h localhost -P 3306 -u root -p aaaaaa art < database/migrations/20260217_xxx.sql
+mysql -h localhost -P 3306 -u root -p art < database/migrations/20260217_xxx.sql
 ```
+
+## 升级已有数据库
+
+全新安装只需执行 `schemas/` 和 `seeds/`，它们已包含所有迁移的结果。升级已有数据库时，按文件名顺序执行上次升级之后新增的迁移脚本。
+
+| 脚本 | 说明 |
+| --- | --- |
+| `20261207_hash_tokens.sql` | 把 `token_access` / `token_refresh` 中的明文 Token 就地转换为 SHA-256 摘要，现有会话保持有效；可重复执行 |
+| `20261207_unique_rbac_codes.sql` | 角色、菜单、权限编码改为唯一索引。执行前先用脚本注释中的查询确认没有重复编码，有重复需先合并或改名 |
 
 ## 注意事项
 

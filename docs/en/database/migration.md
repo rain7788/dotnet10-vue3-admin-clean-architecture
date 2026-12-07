@@ -23,7 +23,9 @@ migrations/
 ├── 20260217_add_delay_queue_demo_menu.sql
 ├── 20260217_add_distributed_lock_demo_menu.sql
 ├── 20260217_add_sys_user_last_active_time.sql
-└── 20260217_restore_demo_menus.sql
+├── 20260217_restore_demo_menus.sql
+├── 20261207_hash_tokens.sql
+└── 20261207_unique_rbac_codes.sql
 ```
 
 ## Migration Examples
@@ -60,8 +62,17 @@ When adding new pages, you **must** insert `sys_menu` records in `database/migra
 ## Running Migrations
 
 ```bash
-mysql -h localhost -P 3306 -u root -p aaaaaa art < database/migrations/20260217_xxx.sql
+mysql -h localhost -P 3306 -u root -p art < database/migrations/20260217_xxx.sql
 ```
+
+## Upgrading an Existing Database
+
+A fresh install only needs `schemas/` and `seeds/`, which already include the result of every migration. To upgrade an existing database, run the scripts added since your last upgrade in file name order.
+
+| Script | Notes |
+| --- | --- |
+| `20261207_hash_tokens.sql` | Converts plaintext tokens in `token_access` / `token_refresh` to SHA-256 digests in place, keeping existing sessions valid; safe to rerun |
+| `20261207_unique_rbac_codes.sql` | Makes role, menu and permission codes unique. First run the queries in the script's comments to confirm there are no duplicate codes; merge or rename duplicates before running it |
 
 ## Guidelines
 

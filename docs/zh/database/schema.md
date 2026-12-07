@@ -7,14 +7,14 @@ Art Admin 使用 **MySQL 8.0**，核心包含 9 张表。主键使用 `BIGINT` �
 | 表名 | 说明 | 主键策略 |
 | --- | --- | --- |
 | `sys_user` | 系统用户 | 雪花 ID |
-| `sys_role` | 系统角色 | 雪花 ID |
-| `sys_menu` | 系统菜单 | 雪花 ID |
-| `sys_permission` | 权限标识 | 雪花 ID |
+| `sys_role` | 系统角色（`code` 唯一） | 雪花 ID |
+| `sys_menu` | 系统菜单（`code` 唯一，作为页面权限编码） | 雪花 ID |
+| `sys_permission` | 按钮权限（`code` 唯一） | 雪花 ID |
 | `sys_user_role` | 用户-角色关联 | 复合主键 |
 | `sys_role_menu` | 角色-菜单关联 | 复合主键 |
 | `sys_role_permission` | 角色-权限关联 | 复合主键 |
-| `token_access` | 访问令牌 | 自增 ID |
-| `token_refresh` | 刷新令牌 | 自增 ID |
+| `token_access` | 访问令牌（只存 SHA-256 摘要） | 自增 ID |
+| `token_refresh` | 刷新令牌（只存 SHA-256 摘要） | 自增 ID |
 
 ## 核心表结构
 

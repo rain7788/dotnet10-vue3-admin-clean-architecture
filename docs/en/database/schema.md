@@ -7,14 +7,14 @@ Art Admin uses **MySQL 8.0** with 9 core tables. Primary keys use `BIGINT` Snowf
 | Table | Description | PK Strategy |
 | --- | --- | --- |
 | `sys_user` | System users | Snowflake ID |
-| `sys_role` | System roles | Snowflake ID |
-| `sys_menu` | System menus | Snowflake ID |
-| `sys_permission` | Permission identifiers | Snowflake ID |
+| `sys_role` | System roles (unique `code`) | Snowflake ID |
+| `sys_menu` | System menus (unique `code`, used as page permission code) | Snowflake ID |
+| `sys_permission` | Button permissions (unique `code`) | Snowflake ID |
 | `sys_user_role` | User-Role mapping | Composite PK |
 | `sys_role_menu` | Role-Menu mapping | Composite PK |
 | `sys_role_permission` | Role-Permission mapping | Composite PK |
-| `token_access` | Access tokens | Auto-increment |
-| `token_refresh` | Refresh tokens | Auto-increment |
+| `token_access` | Access tokens (SHA-256 digests only) | Auto-increment |
+| `token_refresh` | Refresh tokens (SHA-256 digests only) | Auto-increment |
 
 ## Core Tables
 
