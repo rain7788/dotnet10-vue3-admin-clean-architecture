@@ -7,6 +7,7 @@ using Art.Domain.Constants;
 using Art.Domain.Entities;
 using Art.Domain.Enums;
 using Art.Domain.Exceptions;
+using Art.Domain.Models;
 using Art.Infra.Cache;
 using Art.Infra.Data;
 using Art.Infra.Framework;
@@ -229,16 +230,16 @@ public class SysUserService
         var query = _context.SysUser
             .AsExpandable()
             .Where(predicate)
-            .OrderByDescending(x => x.CreatedTime);
+            .OrderByDescending(x => x.CreatedTime)
+            .ThenByDescending(x => x.Id);
 
         // 总数
         var total = await query.CountAsync();
 
         // 分页
-        var pageIndex = request.PageIndex ?? 1;
-        var pageSize = request.PageSize ?? 20;
+        var (pageIndex, pageSize) = Paging.Normalize(request.PageIndex, request.PageSize);
         var users = await query
-            .Skip((pageIndex - 1) * pageSize)
+            .Skip(Paging.Skip(pageIndex, pageSize))
             .Take(pageSize)
             .Select(x => new UserListItem
             {

@@ -35,10 +35,11 @@ public class SysLogService
     /// </summary>
     public async Task<SysLogListResponse> GetListAsync(SysLogListRequest model)
     {
+        var (pageIndex, pageSize) = Paging.Normalize(model.PageIndex, model.PageSize);
         var result = new SysLogListResponse
         {
-            Page = model.PageIndex,
-            PageSize = model.PageSize
+            Page = pageIndex,
+            PageSize = pageSize
         };
 
         // 获取查询日期对应的表名
@@ -63,7 +64,7 @@ public class SysLogService
         result.Total = await GetCountAsync(connection, tableName, whereClause, parameters);
 
         // 获取分页数据
-        result.Data = await GetPagedDataAsync(connection, tableName, whereClause, parameters, model.Skip, model.PageSize);
+        result.Data = await GetPagedDataAsync(connection, tableName, whereClause, parameters, Paging.Skip(pageIndex, pageSize), pageSize);
 
         return result;
     }
@@ -194,7 +195,7 @@ SELECT id, timestamp, level, message, exception, _ts,
        request_path, request_method, status_code, request_id, 
        ip_address, user_id, user_name, elapsed, request, response
 FROM `{tableName}` {whereClause}
-ORDER BY _ts DESC
+ORDER BY _ts DESC, id DESC
 LIMIT {skip}, {take}";
 
         await using var command = new MySqlCommand(sql, connection);

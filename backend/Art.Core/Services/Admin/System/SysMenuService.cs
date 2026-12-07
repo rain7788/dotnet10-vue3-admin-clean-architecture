@@ -226,6 +226,9 @@ public class SysMenuService
             _context.Add(menu);
         }
 
+        if (request.ParentId.HasValue)
+            await EnsureValidParentAsync(request.Id, request.ParentId.Value);
+
         // 更新字段
         menu.ParentId = request.ParentId;
         menu.Name = request.Name ?? menu.Name;
@@ -326,6 +329,9 @@ public class SysMenuService
             _context.Add(permission);
         }
 
+        if (request.MenuId.HasValue && !await _context.SysMenu.AnyAsync(x => x.Id == request.MenuId.Value))
+            throw new BadRequestException("所属菜单不存在");
+
         permission.MenuId = request.MenuId ?? permission.MenuId;
         permission.Name = request.Name ?? permission.Name;
         permission.Code = request.Code ?? permission.Code;
@@ -359,6 +365,33 @@ public class SysMenuService
     }
 
     #region 私有方法
+
+    /// <summary>
+    /// 校验上级菜单：必须存在，且不能是自身或自身的子孙菜单（否则菜单树会形成环）
+    /// </summary>
+    private async Task EnsureValidParentAsync(long? menuId, long parentId)
+    {
+        var parents = await _context.SysMenu
+            .Select(x => new { x.Id, x.ParentId })
+            .ToDictionaryAsync(x => x.Id, x => x.ParentId);
+
+        if (!parents.ContainsKey(parentId))
+            throw new BadRequestException("上级菜单不存在");
+
+        if (!menuId.HasValue)
+            return;
+
+        // 从目标上级向根节点回溯，途经当前菜单即说明形成环
+        var visited = new HashSet<long>();
+        long? current = parentId;
+        while (current.HasValue && visited.Add(current.Value))
+        {
+            if (current.Value == menuId.Value)
+                throw new BadRequestException("上级菜单不能是自身或其子菜单");
+
+            current = parents.GetValueOrDefault(current.Value);
+        }
+    }
 
     /// <summary>
     /// 构建菜单树

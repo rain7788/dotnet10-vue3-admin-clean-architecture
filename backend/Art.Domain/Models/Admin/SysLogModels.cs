@@ -65,11 +65,6 @@ public class SysLogListRequest
     /// 每页数量
     /// </summary>
     public int PageSize { get; set; } = 20;
-
-    /// <summary>
-    /// 跳过的记录数
-    /// </summary>
-    public int Skip => (PageIndex - 1) * PageSize;
 }
 
 /// <summary>

@@ -101,7 +101,7 @@ backend/
 
 - .NET 10 SDK
 - MySQL 8.0+
-- Redis (可选，用于分布式 WorkerId)
+- Redis 6.0+（必需：会话缓存、登录失败计数、分布式锁、任务调度、雪花 WorkerId 分配）
 
 ### 配置
 
@@ -114,7 +114,7 @@ backend/
     "Redis": "localhost,password=yourpassword,defaultDatabase=10"
   },
   "Settings": {
-    "TokenExpireHours": 168
+    "DemoMode": false
   }
 }
 ```

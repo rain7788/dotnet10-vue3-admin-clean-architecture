@@ -65,21 +65,16 @@ services.AddDbContextFactory<ArtDbContext>((sp, options) =>
         .UseSnakeCaseNamingConvention());
 
 // Redis + 雪花ID 初始化
+// Redis 是必需依赖：登录会话缓存、登录失败计数、分布式锁、任务调度和雪花 WorkerId 分配都依赖它
 var redisConnection = configuration.GetConnectionString("Redis");
-if (!string.IsNullOrEmpty(redisConnection))
-{
-    Redis.Initialize(redisConnection);
-    services.AddSingleton(_ => Redis.Client);
+if (string.IsNullOrWhiteSpace(redisConnection))
+    throw new InvalidOperationException("未配置 ConnectionStrings:Redis，Redis 是必需依赖");
 
-    SnowflakeIdGenerator.Initialize(Redis.Client);
-    Log.Information("Redis 已初始化，雪花ID生成器已启用 (通过 Redis 分配 WorkerId)");
-}
-else
-{
-    var workerId = ushort.TryParse(Environment.GetEnvironmentVariable("SNOWFLAKE_WORKER_ID"), out var id) ? id : (ushort)1;
-    SnowflakeIdGenerator.Initialize(workerId);
-    Log.Warning("雪花ID生成器已初始化 (WorkerId={WorkerId}，无 Redis)", workerId);
-}
+Redis.Initialize(redisConnection);
+services.AddSingleton(_ => Redis.Client);
+
+SnowflakeIdGenerator.Initialize(Redis.Client);
+Log.Information("Redis 已初始化，雪花ID生成器已启用 (通过 Redis 分配 WorkerId)");
 
 services.AddMemoryCache();
 

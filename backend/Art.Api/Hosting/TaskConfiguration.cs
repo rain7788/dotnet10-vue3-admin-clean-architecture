@@ -8,18 +8,29 @@ namespace Art.Api.Hosting;
 /// </summary>
 public class TaskConfiguration : ITaskConfigurationProvider
 {
+    /// <summary>
+    /// 是否启动 Demo 队列消费者（默认启动，生产环境不需要 Demo 时设为 false）
+    /// </summary>
+    public const string EnableDemoWorkersKey = "Settings:EnableDemoWorkers";
+
     private readonly DailyWorker _dailyWorker;
     private readonly DemoMessageQueueWorker _demoMessageQueueWorker;
     private readonly DemoDelayQueueWorker _demoDelayQueueWorker;
+    private readonly IHostEnvironment _environment;
+    private readonly bool _enableDemoWorkers;
 
     public TaskConfiguration(
         DailyWorker dailyWorker,
         DemoMessageQueueWorker demoMessageQueueWorker,
-        DemoDelayQueueWorker demoDelayQueueWorker)
+        DemoDelayQueueWorker demoDelayQueueWorker,
+        IHostEnvironment environment,
+        IConfiguration configuration)
     {
         _dailyWorker = dailyWorker;
         _demoMessageQueueWorker = demoMessageQueueWorker;
         _demoDelayQueueWorker = demoDelayQueueWorker;
+        _environment = environment;
+        _enableDemoWorkers = configuration.GetValue(EnableDemoWorkersKey, true);
     }
 
     /// <summary>
@@ -45,10 +56,16 @@ public class TaskConfiguration : ITaskConfigurationProvider
             allowedHours: [3, 4],
             preventDuplicateInterval: TimeSpan.FromHours(12));
 
-        // 测试任务：用于验证优雅退出（等待几秒）
-        taskScheduler.AddRecurringTask(
-            _dailyWorker.TestGracefulShutdown,
-            TimeSpan.FromSeconds(15));
+        // 测试任务：用于验证优雅退出（等待几秒），只在开发环境运行
+        if (_environment.IsDevelopment())
+        {
+            taskScheduler.AddRecurringTask(
+                _dailyWorker.TestGracefulShutdown,
+                TimeSpan.FromSeconds(15));
+        }
+
+        if (!_enableDemoWorkers)
+            return;
 
         // Demo：Redis List 消息队列消费（RPOP）
         // 参数说明：

@@ -81,7 +81,7 @@ CREATE TABLE `sys_user` (
     `created_time` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '创建时间',
     `updated_time` DATETIME(6) NULL COMMENT '更新时间',
     PRIMARY KEY (`id`),
-    INDEX `ix_sys_role_code` (`code`)
+    UNIQUE KEY `idx_sys_role_code` (`code`)
   ) ENGINE=InnoDB COMMENT='系统角色表';
 
   -- 2. 菜单表 - 雪花ID主键
@@ -111,6 +111,7 @@ CREATE TABLE `sys_user` (
     `created_time` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '创建时间',
     `updated_time` DATETIME(6) NULL COMMENT '更新时间',
     PRIMARY KEY (`id`),
+    UNIQUE KEY `idx_sys_menu_code` (`code`),
     INDEX `ix_sys_menu_parent_id` (`parent_id`)
   ) ENGINE=InnoDB COMMENT='系统菜单表';
 
@@ -127,7 +128,7 @@ CREATE TABLE `sys_user` (
     `created_time` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) COMMENT '创建时间',
     PRIMARY KEY (`id`),
     INDEX `ix_sys_permission_menu_id` (`menu_id`),
-    INDEX `ix_sys_permission_code` (`code`)
+    UNIQUE KEY `idx_sys_permission_code` (`code`)
   ) ENGINE=InnoDB COMMENT='系统权限表';
 
   -- 4. 用户角色关联表 - 复合主键
