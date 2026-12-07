@@ -370,7 +370,7 @@ const handleUnlock = async () => {
 }
 
 const toLogin = () => {
-  userStore.logOut()
+  userStore.logOutAndRevoke()
 }
 
 const openLockScreen = () => {

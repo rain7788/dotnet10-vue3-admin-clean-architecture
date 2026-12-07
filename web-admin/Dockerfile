@@ -18,8 +18,8 @@ RUN pnpm install --frozen-lockfile
 # 复制源代码
 COPY . .
 
-# 构建生产版本（跳过类型检查，直接构建）
-RUN pnpm vite build
+# 构建生产版本：vite build 先生成自动导入的类型声明，再执行 vue-tsc 类型检查，类型错误会让镜像构建失败
+RUN pnpm build
 
 # Stage 2: 运行阶段（Nginx Alpine）
 FROM nginx:alpine AS runtime

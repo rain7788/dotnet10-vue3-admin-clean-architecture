@@ -38,6 +38,7 @@ import { router } from '@/router'
 import { useSettingStore } from './setting'
 import { useWorktabStore } from './worktab'
 import { AppRouteRecord } from '@/types/router'
+import { fetchLogout } from '@/api/auth'
 import { setPageTitle } from '@/utils/router'
 import { resetRouterState } from '@/router/guards/beforeEach'
 import { useMenuStore } from './menu'
@@ -176,6 +177,21 @@ export const useUserStore = defineStore(
     }
 
     /**
+     * 用户主动退出：先通知服务端吊销会话，再清理本地状态
+     * 服务端不可用或会话已失效时同样完成本地退出
+     */
+    const logOutAndRevoke = async () => {
+      if (accessToken.value) {
+        try {
+          await fetchLogout()
+        } catch {
+          // 会话已失效或网络异常时忽略，本地照常退出
+        }
+      }
+      logOut()
+    }
+
+    /**
      * 检查并清理工作台标签页
      * 如果不是同一用户登录，清空工作台标签页
      * 应在登录成功后调用
@@ -223,6 +239,7 @@ export const useUserStore = defineStore(
       setLockPassword,
       setToken,
       logOut,
+      logOutAndRevoke,
       checkAndClearWorktabs
     }
   },

@@ -164,6 +164,9 @@ export interface EnvConfig {
   VITE_USE_GZIP?: string
   // 是否开启 CDN
   VITE_USE_CDN?: string
+  // 登录页预填的演示账号（未设置时不预填）
+  VITE_DEMO_USERNAME?: string
+  VITE_DEMO_PASSWORD?: string
 }
 
 // 应用配置

@@ -4,16 +4,16 @@ import { AppRouteRecord } from '@/types/router'
 // ===================== 用户管理 =====================
 
 // 获取用户列表
-export function fetchGetUserList(params: any) {
-  return request.post<any>({
+export function fetchGetUserList(params: Api.SystemManage.UserSearchParams) {
+  return request.post<Api.SystemManage.UserList>({
     url: '/admin/system/user/list',
     params
   })
 }
 
 // 新增/更新用户
-export function fetchUpdateUser(data: any) {
-  return request.post<any>({
+export function fetchUpdateUser(data: Api.SystemManage.UpdateUserParams) {
+  return request.post<Api.SystemManage.IdResponse>({
     url: '/admin/system/user/update',
     data
   })
@@ -21,14 +21,14 @@ export function fetchUpdateUser(data: any) {
 
 // 删除用户
 export function fetchDeleteUser(id: string) {
-  return request.del<any>({
+  return request.del<Api.SystemManage.MessageResponse>({
     url: `/admin/system/user/${id}`
   })
 }
 
 // 修改密码
-export function fetchChangePassword(data: { oldPassword: string; newPassword: string }) {
-  return request.post<any>({
+export function fetchChangePassword(data: Api.SystemManage.ChangePasswordParams) {
+  return request.post<Api.SystemManage.MessageResponse>({
     url: '/admin/system/user/password',
     data
   })
@@ -37,8 +37,8 @@ export function fetchChangePassword(data: { oldPassword: string; newPassword: st
 // ===================== 角色管理 =====================
 
 // 获取角色列表
-export function fetchGetRoleList(params: any) {
-  return request.post<any>({
+export function fetchGetRoleList(params: Api.SystemManage.RoleSearchParams) {
+  return request.post<Api.SystemManage.RoleList>({
     url: '/admin/system/role/list',
     params
   })
@@ -46,14 +46,14 @@ export function fetchGetRoleList(params: any) {
 
 // 获取角色选择列表
 export function fetchGetRoleSelect() {
-  return request.get<any[]>({
+  return request.get<Api.SystemManage.RoleSelectItem[]>({
     url: '/admin/system/role/select'
   })
 }
 
 // 新增/更新角色
-export function fetchUpdateRole(data: any) {
-  return request.post<any>({
+export function fetchUpdateRole(data: Api.SystemManage.UpdateRoleParams) {
+  return request.post<Api.SystemManage.IdResponse>({
     url: '/admin/system/role/update',
     data
   })
@@ -61,7 +61,7 @@ export function fetchUpdateRole(data: any) {
 
 // 删除角色
 export function fetchDeleteRole(id: string) {
-  return request.del<any>({
+  return request.del<Api.SystemManage.MessageResponse>({
     url: `/admin/system/role/${id}`
   })
 }
@@ -70,7 +70,7 @@ export function fetchDeleteRole(id: string) {
 
 // 获取菜单树（管理端）
 export function fetchGetMenuTree() {
-  return request.get<any[]>({
+  return request.get<Api.SystemManage.MenuTreeItem[]>({
     url: '/admin/system/menu/tree'
   })
 }
@@ -83,8 +83,8 @@ export function fetchGetMenuList() {
 }
 
 // 新增/更新菜单
-export function fetchUpdateMenu(data: any) {
-  return request.post<any>({
+export function fetchUpdateMenu(data: Api.SystemManage.UpdateMenuParams) {
+  return request.post<Api.SystemManage.IdResponse>({
     url: '/admin/system/menu/update',
     data
   })
@@ -92,14 +92,14 @@ export function fetchUpdateMenu(data: any) {
 
 // 删除菜单
 export function fetchDeleteMenu(id: string) {
-  return request.del<any>({
+  return request.del<Api.SystemManage.MessageResponse>({
     url: `/admin/system/menu/${id}`
   })
 }
 
 // 新增/更新权限
-export function fetchUpdatePermission(data: any) {
-  return request.post<any>({
+export function fetchUpdatePermission(data: Api.SystemManage.UpdatePermissionParams) {
+  return request.post<Api.SystemManage.IdResponse>({
     url: '/admin/system/menu/permission/update',
     data
   })
@@ -107,7 +107,7 @@ export function fetchUpdatePermission(data: any) {
 
 // 删除权限
 export function fetchDeletePermission(id: string) {
-  return request.del<any>({
+  return request.del<Api.SystemManage.MessageResponse>({
     url: `/admin/system/menu/permission/${id}`
   })
 }

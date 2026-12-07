@@ -71,7 +71,7 @@ const loginOut = (): void => {
       cancelButtonText: t('common.cancel'),
       customClass: 'login-out-dialog'
     }).then(() => {
-      userStore.logOut()
+      userStore.logOutAndRevoke()
     })
   }, 200)
 }

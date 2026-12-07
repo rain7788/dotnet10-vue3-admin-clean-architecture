@@ -77,6 +77,7 @@ import { useUserStore } from '@/store/modules/user'
 import { useI18n } from 'vue-i18n'
 import { HttpError } from '@/utils/http/error'
 import { fetchLogin } from '@/api/auth'
+import { getDemoAccount } from '@/utils/appConfig'
 import { ElNotification, type FormInstance, type FormRules } from 'element-plus'
 import { useSettingStore } from '@/store/modules/setting'
 import ArtDragVerify from '@/components/core/forms/art-drag-verify/index.vue'
@@ -152,9 +153,12 @@ const rules = computed<FormRules>(() => ({
 const loading = ref(false)
 
 onMounted(() => {
-  // 设置默认账号密码
-  formData.username = 'admin'
-  formData.password = '123456'
+  // 本地开发或演示站点配置了演示账号时预填，正式环境保持为空
+  const demoAccount = getDemoAccount()
+  if (demoAccount) {
+    formData.username = demoAccount.username
+    formData.password = demoAccount.password
+  }
 })
 
 // 设置账号

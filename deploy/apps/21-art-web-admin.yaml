@@ -39,6 +39,11 @@ spec:
           env:
             - name: VITE_API_URL
               value: https://api.aftbay.com
+            # 公开演示站点：登录页预填演示账号（README 中公开的 admin / 123456）
+            - name: VITE_DEMO_USERNAME
+              value: admin
+            - name: VITE_DEMO_PASSWORD
+              value: "123456"
           resources:
             requests:
               cpu: 20m

@@ -95,12 +95,40 @@ declare namespace Api {
     }
   }
 
-  /** 系统管理类型 */
+  /** 系统管理类型（与后端 Art.Core/Services/Admin/System 下的请求/响应模型对应） */
   namespace SystemManage {
-    /** 用户列表 */
-    interface UserList {
+    /** 状态：0=不可用，1=正常 */
+    type ActiveStatus = 0 | 1
+
+    /** 列表响应 */
+    interface ListResponse<T> {
       total: number
-      list: UserListItem[]
+      items: T[]
+    }
+
+    /** 分页参数：pageIndex 从 1 开始，pageSize 最大 100 */
+    interface PageParams {
+      pageIndex?: number
+      pageSize?: number
+    }
+
+    /** 新增/更新接口返回的 ID */
+    interface IdResponse {
+      id: string
+    }
+
+    /** 删除、修改密码等操作返回的提示 */
+    interface MessageResponse {
+      message: string
+    }
+
+    /** 用户搜索参数 */
+    interface UserSearchParams extends PageParams {
+      /** 用户名/姓名/手机号 */
+      keyword?: string
+      status?: ActiveStatus
+      lastActiveTimeStart?: string
+      lastActiveTimeEnd?: string
     }
 
     /** 用户列表项 */
@@ -111,38 +139,148 @@ declare namespace Api {
       phone?: string
       avatar?: string
       isSuper: boolean
-      status: number
+      status: ActiveStatus
       lastLoginTime?: string
       lastActiveTime?: string
       createdTime: string
+      roleIds?: string[]
+      roleNames?: string[]
     }
 
-    /** 用户搜索参数 */
-    type UserSearchParams = Partial<
-      Pick<UserListItem, 'username' | 'realName' | 'phone' | 'status'> & {
-        pageIndex?: number
-        pageSize?: number
-        keyword?: string
-      }
-    >
+    /** 用户列表 */
+    type UserList = ListResponse<UserListItem>
 
-    /** 角色列表 */
-    type RoleList = Api.Common.PaginatedResponse<RoleListItem>
+    /** 新增/更新用户（不传 id 为新增） */
+    interface UpdateUserParams {
+      id?: string
+      username?: string
+      /** 新增必填；编辑时传入表示重置密码 */
+      password?: string
+      realName?: string
+      phone?: string
+      avatar?: string
+      status?: ActiveStatus
+      roleIds?: string[]
+    }
 
-    /** 角色列表项 */
-    interface RoleListItem {
-      roleId: number
-      roleName: string
-      roleCode: string
-      description: string
-      enabled: boolean
-      createTime: string
+    /** 修改密码 */
+    interface ChangePasswordParams {
+      oldPassword: string
+      newPassword: string
     }
 
     /** 角色搜索参数 */
-    type RoleSearchParams = Partial<
-      Pick<RoleListItem, 'roleId' | 'roleName' | 'roleCode' | 'description' | 'enabled'> &
-      Api.Common.CommonSearchParams
-    >
+    interface RoleSearchParams extends PageParams {
+      name?: string
+      code?: string
+      status?: ActiveStatus
+    }
+
+    /** 角色列表项 */
+    interface RoleListItem {
+      id: string
+      name: string
+      code: string
+      description?: string
+      status: ActiveStatus
+      createdTime: string
+      menuIds: string[]
+      permissionIds: string[]
+    }
+
+    /** 角色列表 */
+    type RoleList = ListResponse<RoleListItem>
+
+    /** 角色下拉选项 */
+    interface RoleSelectItem {
+      id: string
+      name: string
+      code: string
+    }
+
+    /** 新增/更新角色（不传 id 为新增；menuIds/permissionIds 传入时整体替换） */
+    interface UpdateRoleParams {
+      id?: string
+      name?: string
+      code?: string
+      description?: string
+      status?: ActiveStatus
+      menuIds?: string[]
+      permissionIds?: string[]
+    }
+
+    /** 按钮权限 */
+    interface PermissionItem {
+      id: string
+      menuId: string
+      name: string
+      code: string
+      sort: number
+    }
+
+    /** 菜单树节点 */
+    interface MenuTreeItem {
+      id: string
+      parentId?: string
+      name: string
+      code: string
+      path?: string
+      component?: string
+      icon?: string
+      sort: number
+      isVisible: boolean
+      isExternal: boolean
+      isIframe: boolean
+      isFullPage: boolean
+      keepAlive: boolean
+      link?: string
+      roles?: string
+      showBadge: boolean
+      showTextBadge?: string
+      fixedTab: boolean
+      isHideTab: boolean
+      activePath?: string
+      status: ActiveStatus
+      createdTime: string
+      updatedTime?: string
+      permissions: PermissionItem[]
+      children: MenuTreeItem[]
+    }
+
+    /** 新增/更新菜单（不传 id 为新增；上级菜单不能是自身或子菜单） */
+    interface UpdateMenuParams {
+      id?: string
+      parentId?: string
+      name?: string
+      code?: string
+      path?: string
+      component?: string
+      icon?: string
+      sort?: number
+      isVisible?: boolean
+      isExternal?: boolean
+      isIframe?: boolean
+      isFullPage?: boolean
+      keepAlive?: boolean
+      link?: string
+      roles?: string
+      showBadge?: boolean
+      showTextBadge?: string
+      fixedTab?: boolean
+      isHideTab?: boolean
+      activePath?: string
+      status?: ActiveStatus
+    }
+
+    /** 新增/更新按钮权限（不传 id 为新增） */
+    interface UpdatePermissionParams {
+      id?: string
+      menuId?: string
+      name?: string
+      code?: string
+      sort?: number
+      description?: string
+      status?: ActiveStatus
+    }
   }
 }
