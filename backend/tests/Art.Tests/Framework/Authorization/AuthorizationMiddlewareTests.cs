@@ -15,7 +15,7 @@ public class AuthorizationMiddlewareTests
     {
         using var db = new TestDatabase();
         var harness = new AuthorizationHarness(db);
-        var token = harness.Login(db.AddUserWithGrants("viewer", "user"));
+        var token = await harness.LoginAsync(db.AddUserWithGrants("viewer", "user"));
 
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             harness.InvokeAsync(token, AdminGroup, new PermissionMeta("system:user:delete")));
@@ -26,7 +26,7 @@ public class AuthorizationMiddlewareTests
     {
         using var db = new TestDatabase();
         var harness = new AuthorizationHarness(db);
-        var token = harness.Login(db.AddUserWithGrants("editor", "system:user:edit"));
+        var token = await harness.LoginAsync(db.AddUserWithGrants("editor", "system:user:edit"));
 
         var result = await harness.InvokeAsync(token, AdminGroup, new PermissionMeta("system:user:add", "system:user:edit"));
 
@@ -38,7 +38,7 @@ public class AuthorizationMiddlewareTests
     {
         using var db = new TestDatabase();
         var harness = new AuthorizationHarness(db);
-        var token = harness.Login(db.AddUser("root", isSuper: true));
+        var token = await harness.LoginAsync(db.AddUser("root", isSuper: true));
 
         var result = await harness.InvokeAsync(token, AdminGroup, new PermissionMeta("system:user:delete"));
 
@@ -52,7 +52,7 @@ public class AuthorizationMiddlewareTests
         using var db = new TestDatabase();
         var harness = new AuthorizationHarness(db);
         var user = db.AddUserWithGrants("editor", "system:user:edit");
-        var token = harness.Login(user);
+        var token = await harness.LoginAsync(user);
         var meta = new PermissionMeta("system:user:edit");
 
         Assert.True((await harness.InvokeAsync(token, AdminGroup, meta)).NextCalled);
@@ -82,7 +82,7 @@ public class AuthorizationMiddlewareTests
     {
         using var db = new TestDatabase();
         var harness = new AuthorizationHarness(db);
-        var token = harness.Login(db.AddUser("plain"));
+        var token = await harness.LoginAsync(db.AddUser("plain"));
 
         var result = await harness.InvokeAsync(token, AdminGroup);
 

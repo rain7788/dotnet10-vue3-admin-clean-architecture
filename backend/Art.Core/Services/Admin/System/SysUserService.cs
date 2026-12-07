@@ -91,7 +91,7 @@ public class SysUserService
         }
 
         // 创建 Token
-        var tokenInfo = _tokenService.CreateToken(user.Id, TokenType.平台端, ClientType.未知);
+        var tokenInfo = await _tokenService.CreateTokenAsync(user.Id, TokenType.平台端, ClientType.未知);
 
         // 更新最后登录时间
         user.LastLoginTime = DateTime.Now;
@@ -111,16 +111,25 @@ public class SysUserService
     /// <summary>
     /// 刷新 Token
     /// </summary>
-    public TokenInfo RefreshToken(string refreshToken)
+    public async Task<TokenInfo> RefreshTokenAsync(string refreshToken)
     {
         if (string.IsNullOrWhiteSpace(refreshToken))
             throw new UnauthorizedException("RefreshToken 不能为空");
 
-        var tokenInfo = _tokenService.RefreshToken(refreshToken);
+        var tokenInfo = await _tokenService.RefreshTokenAsync(refreshToken);
         if (tokenInfo == null)
             throw new UnauthorizedException("RefreshToken 已过期或无效");
 
         return tokenInfo;
+    }
+
+    /// <summary>
+    /// 退出登录：撤销当前会话的 AccessToken 和 RefreshToken
+    /// </summary>
+    public async Task LogoutAsync()
+    {
+        if (!string.IsNullOrWhiteSpace(_user.AccessToken))
+            await _tokenService.RevokeSessionAsync(_user.AccessToken);
     }
 
     /// <summary>
@@ -167,7 +176,12 @@ public class SysUserService
             throw new BadRequestException("旧密码错误");
 
         user.Password = PasswordHelper.ComputeHash(request.NewPassword);
+
+        // 修改密码后其他设备的会话全部失效，保留当前会话
+        await using var transaction = await _context.Database.BeginTransactionAsync();
         await _context.SaveChangesAsync();
+        await _tokenService.RevokeUserSessionsAsync(user.Id, TokenType.平台端, _user.AccessToken);
+        await transaction.CommitAsync();
     }
 
     /// <summary>
@@ -294,6 +308,11 @@ public class SysUserService
             _context.Add(user);
         }
 
+        // 重置密码或禁用用户后，该用户已有会话全部失效
+        var revokeSessions = request.Id.HasValue &&
+                             (!string.IsNullOrWhiteSpace(request.Password) ||
+                              request.Status is { } status && status != ActiveStatus.正常);
+
         // 更新字段
         user.Username = request.Username ?? user.Username;
         if (!string.IsNullOrWhiteSpace(request.Password))
@@ -307,7 +326,11 @@ public class SysUserService
         if (request.RoleIds != null)
             await ReplaceUserRolesAsync(user.Id, request.RoleIds);
 
+        await using var transaction = await _context.Database.BeginTransactionAsync();
         await _context.SaveChangesAsync();
+        if (revokeSessions)
+            await _tokenService.RevokeUserSessionsAsync(user.Id, TokenType.平台端);
+        await transaction.CommitAsync();
 
         return new UpdateUserResponse { Id = user.Id };
     }
@@ -367,7 +390,11 @@ public class SysUserService
             _context.RemoveRange(userRoles);
 
         _context.Remove(user);
+
+        await using var transaction = await _context.Database.BeginTransactionAsync();
         await _context.SaveChangesAsync();
+        await _tokenService.RevokeUserSessionsAsync(user.Id, TokenType.平台端);
+        await transaction.CommitAsync();
 
         return true;
     }

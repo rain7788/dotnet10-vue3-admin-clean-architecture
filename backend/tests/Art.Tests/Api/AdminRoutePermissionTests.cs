@@ -23,6 +23,7 @@ public class AdminRoutePermissionTests
     private static readonly HashSet<string> LoginOnlyRoutes =
     [
         "GET /admin/system/user/info",
+        "POST /admin/system/user/logout",
         "POST /admin/system/user/password",
         "GET /admin/system/menu/user"
     ];

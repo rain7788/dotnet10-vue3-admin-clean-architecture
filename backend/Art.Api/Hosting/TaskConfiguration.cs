@@ -37,6 +37,14 @@ public class TaskConfiguration : ITaskConfigurationProvider
             allowedHours: [2, 3],
             preventDuplicateInterval: TimeSpan.FromHours(12));
 
+        // 过期令牌清理
+        // - 每 23 分钟检查一次，只在凌晨 3-4 点执行，12 小时内不重复执行
+        taskScheduler.AddRecurringTask(
+            _dailyWorker.ClearExpiredTokens,
+            TimeSpan.FromMinutes(23),
+            allowedHours: [3, 4],
+            preventDuplicateInterval: TimeSpan.FromHours(12));
+
         // 测试任务：用于验证优雅退出（等待几秒）
         taskScheduler.AddRecurringTask(
             _dailyWorker.TestGracefulShutdown,

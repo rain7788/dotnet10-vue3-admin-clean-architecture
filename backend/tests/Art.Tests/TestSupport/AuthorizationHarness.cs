@@ -31,10 +31,10 @@ public sealed class AuthorizationHarness
     /// <summary>
     /// 为用户签发平台端 Token，返回明文 Token
     /// </summary>
-    public string Login(SysUser user)
+    public async Task<string> LoginAsync(SysUser user)
     {
-        using var context = _db.CreateDbContext();
-        return new TokenService(context).CreateToken(user.Id, TokenType.平台端, ClientType.未知).Token;
+        await using var context = _db.CreateDbContext();
+        return (await new TokenService(context, Cache).CreateTokenAsync(user.Id, TokenType.平台端, ClientType.未知)).Token;
     }
 
     public async Task<AuthorizationResult> InvokeAsync(string? token, params object[] endpointMetadata)

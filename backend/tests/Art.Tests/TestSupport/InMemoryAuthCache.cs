@@ -12,6 +12,8 @@ public sealed class InMemoryAuthCache : IAuthCache
 
     public IReadOnlyCollection<string> CachedTokenHashes => _users.Keys.ToArray();
 
+    public DateTime? ExpiresAtOf(string tokenHash) => _users.TryGetValue(tokenHash, out var entry) ? entry.ExpiresAt : null;
+
     public CachedUserInfo? GetUser(string tokenHash)
     {
         if (!_users.TryGetValue(tokenHash, out var entry))

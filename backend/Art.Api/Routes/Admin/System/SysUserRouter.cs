@@ -25,11 +25,19 @@ public class SysUserRouter : IAdminRouterBase
             .WithSummary("登录");
 
         // 刷新 Token（无需鉴权）
-        userGroup.MapPost("token/refresh", (RefreshTokenRequest request, SysUserService service) =>
-            service.RefreshToken(request.RefreshToken))
+        userGroup.MapPost("token/refresh", async (RefreshTokenRequest request, SysUserService service) =>
+            await service.RefreshTokenAsync(request.RefreshToken))
             .WithMetadata(new ApiMeta { AuthType = TokenType.无 })
             .SkipBodyLogging()
             .WithSummary("刷新Token");
+
+        // 退出登录（撤销当前会话）
+        userGroup.MapPost("logout", async (SysUserService service) =>
+        {
+            await service.LogoutAsync();
+            return Results.Ok(new { message = "已退出登录" });
+        })
+            .WithSummary("退出登录");
 
         // 获取当前用户信息
         userGroup.MapGet("info", async (SysUserService service) =>

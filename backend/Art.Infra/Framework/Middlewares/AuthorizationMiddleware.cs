@@ -1,4 +1,3 @@
-using System.Security.Cryptography;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Hosting;
@@ -6,8 +5,8 @@ using Art.Domain.Enums;
 using Art.Domain.Exceptions;
 using Microsoft.Extensions.Logging;
 using Art.Infra.Cache;
+using Art.Infra.Common;
 using Art.Infra.Data;
-using System.Text;
 using Serilog;
 
 namespace Art.Infra.Framework.Middlewares;
@@ -174,24 +173,32 @@ public class AuthorizationMiddleware
         ArtDbContext dbContext,
         IAuthCache cache)
     {
-        var tokenHash = ComputeMd5(token);
+        // 数据库和缓存都只使用令牌摘要
+        var tokenHash = TokenHelper.Hash(token);
         var cacheExpire = _hostEnvironment.IsProduction()
             ? TimeSpan.FromMinutes(10)
             : TimeSpan.FromMinutes(1);
 
-        // 尝试从缓存获取
+        // 尝试从缓存获取；缓存中记录了令牌过期时间，过期即视为无效
         var cached = cache.GetUser(tokenHash);
         if (cached != null)
-            return cached;
+        {
+            if (cached.ExpiresAt > DateTime.Now)
+                return cached;
+
+            cache.RemoveUsers([tokenHash]);
+            return null;
+        }
 
         // 从数据库查询 Token 信息
         var tokenInfo = await dbContext.TokenAccess
-            .Where(x => x.Token == token && x.ExpirationTime > DateTime.Now)
+            .Where(x => x.Token == tokenHash && x.ExpirationTime > DateTime.Now)
             .Select(x => new
             {
                 x.UserId,
                 x.Type,
-                x.Client
+                x.Client,
+                x.ExpirationTime
             })
             .FirstOrDefaultAsync();
 
@@ -212,7 +219,8 @@ public class AuthorizationMiddleware
                     Account = x.Username,
                     TokenType = TokenType.平台端,
                     ClientType = tokenInfo.Client,
-                    IsSuper = x.IsSuper
+                    IsSuper = x.IsSuper,
+                    ExpiresAt = tokenInfo.ExpirationTime
                 })
                 .FirstOrDefaultAsync();
         }
@@ -225,7 +233,9 @@ public class AuthorizationMiddleware
         // 写入缓存
         if (userInfo != null)
         {
-            cache.SetUser(tokenHash, userInfo, cacheExpire);
+            // 缓存有效期不超过令牌剩余有效期
+            var remaining = tokenInfo.ExpirationTime - DateTime.Now;
+            cache.SetUser(tokenHash, userInfo, remaining < cacheExpire ? remaining : cacheExpire);
 
             // 异步更新最近活跃时间（不阻塞主流程，使用独立的 DbContext）
             _ = UpdateLastActiveTimeAsync(tokenInfo.Type, tokenInfo.UserId);
@@ -278,11 +288,5 @@ public class AuthorizationMiddleware
         // 如果用户信息中有租户 ID，且请求头中没有指定，则使用用户的租户
         if (!string.IsNullOrEmpty(info.TenantId) && ctx.TenantId == "default")
             ctx.TenantId = info.TenantId;
-    }
-
-    private static string ComputeMd5(string input)
-    {
-        var bytes = MD5.HashData(Encoding.UTF8.GetBytes(input));
-        return Convert.ToHexString(bytes).ToLowerInvariant();
     }
 }

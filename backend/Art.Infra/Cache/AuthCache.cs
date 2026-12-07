@@ -86,4 +86,9 @@ public class CachedUserInfo
     /// 是否超级管理员
     /// </summary>
     public bool IsSuper { get; set; }
+
+    /// <summary>
+    /// 令牌过期时间，缓存命中时仍需校验
+    /// </summary>
+    public DateTime ExpiresAt { get; set; }
 }

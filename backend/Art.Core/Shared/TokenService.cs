@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Art.Domain.Entities;
 using Art.Domain.Enums;
+using Art.Infra.Cache;
+using Art.Infra.Common;
 using Art.Infra.Data;
 using Art.Infra.Framework;
 
@@ -9,154 +11,207 @@ namespace Art.Core.Shared;
 
 /// <summary>
 /// Token 服务
-/// 处理 Token 的创建、刷新和验证
+/// 处理 Token 的签发、刷新和撤销。数据库只保存令牌摘要；撤销时同步清理鉴权缓存。
 /// </summary>
 [Service(ServiceLifetime.Scoped)]
 public class TokenService
 {
     /// <summary>
-    /// AccessToken 有效期（秒）- 1分钟（测试用）
+    /// AccessToken 有效期（秒）- 1小时
     /// </summary>
-    private const int AccessTokenExpireSeconds = 3600;
+    public const int AccessTokenExpireSeconds = 3600;
 
     /// <summary>
     /// RefreshToken 有效期（秒）- 180天
     /// </summary>
-    private const int RefreshTokenExpireSeconds = 15552000;
-
-    /// <summary>
-    /// Token 前缀
-    /// </summary>
-    private const string TokenPrefix = "sc_";
+    public const int RefreshTokenExpireSeconds = 15552000;
 
     private readonly ArtDbContext _context;
+    private readonly IAuthCache _authCache;
 
-    public TokenService(ArtDbContext context)
+    public TokenService(ArtDbContext context, IAuthCache authCache)
     {
         _context = context;
+        _authCache = authCache;
     }
 
     /// <summary>
     /// 创建 Token（登录时调用）
     /// </summary>
-    /// <param name="userId">用户 ID</param>
-    /// <param name="type">Token 类型</param>
-    /// <param name="client">客户端类型</param>
-    /// <returns>Token 信息</returns>
-    public TokenInfo CreateToken(long userId, TokenType type, ClientType? client = null)
+    public async Task<TokenInfo> CreateTokenAsync(long userId, TokenType type, ClientType? client = null)
     {
-        // 创建 RefreshToken
-        var refreshToken = new TokenRefresh
+        var now = DateTime.Now;
+        var refreshToken = TokenHelper.GenerateRefreshToken();
+        var accessToken = TokenHelper.GenerateAccessToken();
+
+        var refresh = new TokenRefresh
         {
             UserId = userId,
             Type = type,
             Client = client,
-            Token = Guid.NewGuid().ToString("N"),
-            ExpirationTime = DateTime.Now.AddSeconds(RefreshTokenExpireSeconds),
-            CreatedTime = DateTime.Now
+            Token = TokenHelper.Hash(refreshToken),
+            ExpirationTime = now.AddSeconds(RefreshTokenExpireSeconds),
+            CreatedTime = now
         };
-        _context.TokenRefresh.Add(refreshToken);
+        _context.TokenRefresh.Add(refresh);
 
-        // 创建 AccessToken
-        var accessToken = new TokenAccess
+        _context.TokenAccess.Add(new TokenAccess
         {
             UserId = userId,
             Type = type,
             Client = client,
-            Token = $"{TokenPrefix}{Guid.NewGuid():N}",
-            ExpirationTime = DateTime.Now.AddSeconds(AccessTokenExpireSeconds),
-            CreatedTime = DateTime.Now,
-            TokenRefresh = refreshToken
-        };
-        _context.TokenAccess.Add(accessToken);
+            Token = TokenHelper.Hash(accessToken),
+            ExpirationTime = now.AddSeconds(AccessTokenExpireSeconds),
+            CreatedTime = now,
+            TokenRefresh = refresh
+        });
 
-        _context.SaveChanges();
+        await _context.SaveChangesAsync();
 
         return new TokenInfo
         {
             UserId = userId,
-            Token = accessToken.Token,
-            RefreshToken = refreshToken.Token,
+            Token = accessToken,
+            RefreshToken = refreshToken,
             TokenExpiresTime = AccessTokenExpireSeconds
         };
     }
 
     /// <summary>
-    /// 刷新 Token
+    /// 刷新 Token：原子轮换 RefreshToken，同一个 RefreshToken 只能成功使用一次
     /// </summary>
-    /// <param name="refreshToken">刷新令牌</param>
-    /// <returns>新的 Token 信息</returns>
-    public TokenInfo? RefreshToken(string refreshToken)
+    /// <returns>新的 Token 信息；RefreshToken 无效、已使用或用户已禁用时返回 null</returns>
+    public async Task<TokenInfo?> RefreshTokenAsync(string refreshToken)
     {
-        var rt = _context.TokenRefresh
-            .FirstOrDefault(x => x.Token == refreshToken && x.ExpirationTime > DateTime.Now);
+        var now = DateTime.Now;
+        var oldHash = TokenHelper.Hash(refreshToken);
 
-        if (rt == null)
+        var rt = await _context.TokenRefresh
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x => x.Token == oldHash && x.ExpirationTime > now);
+
+        if (rt == null || !await IsUserActiveAsync(rt.UserId, rt.Type))
             return null;
 
-        // 更新 RefreshToken
-        rt.Token = Guid.NewGuid().ToString("N");
-        rt.ExpirationTime = DateTime.Now.AddSeconds(RefreshTokenExpireSeconds);
+        var newRefreshToken = TokenHelper.GenerateRefreshToken();
+        var newRefreshHash = TokenHelper.Hash(newRefreshToken);
+        var newExpiration = now.AddSeconds(RefreshTokenExpireSeconds);
 
-        // 创建新的 AccessToken
-        var accessToken = new TokenAccess
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+
+        // 以旧摘要为条件更新，并发请求中只有一个能成功
+        var rotated = await _context.TokenRefresh
+            .Where(x => x.Id == rt.Id && x.Token == oldHash && x.ExpirationTime > now)
+            .ExecuteUpdateAsync(x => x
+                .SetProperty(t => t.Token, newRefreshHash)
+                .SetProperty(t => t.ExpirationTime, newExpiration));
+
+        if (rotated == 0)
+            return null;
+
+        var accessToken = TokenHelper.GenerateAccessToken();
+        _context.TokenAccess.Add(new TokenAccess
         {
             UserId = rt.UserId,
             Type = rt.Type,
             Client = rt.Client,
-            Token = $"{TokenPrefix}{Guid.NewGuid():N}",
-            ExpirationTime = DateTime.Now.AddSeconds(AccessTokenExpireSeconds),
-            CreatedTime = DateTime.Now,
+            Token = TokenHelper.Hash(accessToken),
+            ExpirationTime = now.AddSeconds(AccessTokenExpireSeconds),
+            CreatedTime = now,
             RefreshTokenId = rt.Id
-        };
-        _context.TokenAccess.Add(accessToken);
+        });
 
-        _context.SaveChanges();
+        await _context.SaveChangesAsync();
+        await transaction.CommitAsync();
 
         return new TokenInfo
         {
             UserId = rt.UserId,
-            Token = accessToken.Token,
-            RefreshToken = rt.Token,
+            Token = accessToken,
+            RefreshToken = newRefreshToken,
             TokenExpiresTime = AccessTokenExpireSeconds
         };
     }
 
     /// <summary>
-    /// 验证 AccessToken 并获取 Token 信息
+    /// 注销当前会话：使 AccessToken 及其 RefreshToken 立即失效
     /// </summary>
-    /// <param name="accessToken">访问令牌</param>
-    /// <returns>Token 信息，如果无效则返回 null</returns>
-    public async Task<TokenAccessInfo?> ValidateAccessTokenAsync(string accessToken)
+    public async Task RevokeSessionAsync(string accessToken)
     {
-        var tokenInfo = await _context.TokenAccess
-            .Where(x => x.Token == accessToken && x.ExpirationTime > DateTime.Now)
-            .Select(x => new TokenAccessInfo
-            {
-                UserId = x.UserId,
-                Type = x.Type,
-                Client = x.Client
-            })
+        if (string.IsNullOrWhiteSpace(accessToken))
+            return;
+
+        var now = DateTime.Now;
+        var hash = TokenHelper.Hash(accessToken);
+        var refreshTokenId = await _context.TokenAccess
+            .Where(x => x.Token == hash)
+            .Select(x => (long?)x.RefreshTokenId)
             .FirstOrDefaultAsync();
 
-        return tokenInfo;
+        if (refreshTokenId == null)
+            return;
+
+        var sessionAccessHashes = await _context.TokenAccess
+            .Where(x => x.RefreshTokenId == refreshTokenId && x.ExpirationTime > now)
+            .Select(x => x.Token)
+            .ToListAsync();
+
+        await _context.TokenAccess
+            .Where(x => x.RefreshTokenId == refreshTokenId && x.ExpirationTime > now)
+            .ExecuteUpdateAsync(x => x.SetProperty(t => t.ExpirationTime, now));
+
+        await _context.TokenRefresh
+            .Where(x => x.Id == refreshTokenId && x.ExpirationTime > now)
+            .ExecuteUpdateAsync(x => x.SetProperty(t => t.ExpirationTime, now));
+
+        _authCache.RemoveUsers(sessionAccessHashes.Append(hash));
     }
 
     /// <summary>
-    /// 注销（使 Token 失效）
+    /// 撤销用户的所有会话（修改密码、禁用用户时调用）
     /// </summary>
-    /// <param name="accessToken">访问令牌</param>
-    public async Task RevokeTokenAsync(string accessToken)
+    /// <param name="userId">用户 ID</param>
+    /// <param name="type">Token 类型</param>
+    /// <param name="keepAccessToken">需要保留的当前会话 AccessToken（明文），为空则全部撤销</param>
+    public async Task RevokeUserSessionsAsync(long userId, TokenType type, string? keepAccessToken = null)
     {
-        var token = await _context.TokenAccess
-            .FirstOrDefaultAsync(x => x.Token == accessToken);
+        var now = DateTime.Now;
 
-        if (token != null)
+        long? keepRefreshTokenId = null;
+        if (!string.IsNullOrWhiteSpace(keepAccessToken))
         {
-            // 将过期时间设置为当前时间，使其立即失效
-            token.ExpirationTime = DateTime.Now;
-            await _context.SaveChangesAsync();
+            var keepHash = TokenHelper.Hash(keepAccessToken);
+            keepRefreshTokenId = await _context.TokenAccess
+                .Where(x => x.Token == keepHash && x.UserId == userId && x.Type == type)
+                .Select(x => (long?)x.RefreshTokenId)
+                .FirstOrDefaultAsync();
         }
+
+        var accessQuery = _context.TokenAccess
+            .Where(x => x.UserId == userId && x.Type == type && x.ExpirationTime > now);
+        if (keepRefreshTokenId.HasValue)
+            accessQuery = accessQuery.Where(x => x.RefreshTokenId != keepRefreshTokenId.Value);
+
+        var refreshQuery = _context.TokenRefresh
+            .Where(x => x.UserId == userId && x.Type == type && x.ExpirationTime > now);
+        if (keepRefreshTokenId.HasValue)
+            refreshQuery = refreshQuery.Where(x => x.Id != keepRefreshTokenId.Value);
+
+        var revokedAccessHashes = await accessQuery.Select(x => x.Token).ToListAsync();
+
+        await accessQuery.ExecuteUpdateAsync(x => x.SetProperty(t => t.ExpirationTime, now));
+        await refreshQuery.ExecuteUpdateAsync(x => x.SetProperty(t => t.ExpirationTime, now));
+
+        _authCache.RemoveUsers(revokedAccessHashes);
+    }
+
+    private async Task<bool> IsUserActiveAsync(long userId, TokenType type)
+    {
+        if (type == TokenType.平台端)
+            return await _context.SysUser.AnyAsync(x => x.Id == userId && x.Status == ActiveStatus.正常);
+
+        // 其他端接入时在此校验对应用户状态
+        return false;
     }
 }
 
@@ -184,25 +239,4 @@ public class TokenInfo
     /// Token 过期时间（秒）
     /// </summary>
     public int TokenExpiresTime { get; set; }
-}
-
-/// <summary>
-/// Token 访问信息（用于验证）
-/// </summary>
-public class TokenAccessInfo
-{
-    /// <summary>
-    /// 用户 ID
-    /// </summary>
-    public long UserId { get; set; }
-
-    /// <summary>
-    /// Token 类型
-    /// </summary>
-    public TokenType Type { get; set; }
-
-    /// <summary>
-    /// 客户端类型
-    /// </summary>
-    public ClientType? Client { get; set; }
 }

@@ -58,6 +58,26 @@ public class DailyWorker
     }
 
     /// <summary>
+    /// 清理过期令牌：删除过期超过保留期的 AccessToken 和 RefreshToken
+    /// </summary>
+    public async Task ClearExpiredTokens(CancellationToken cancel)
+    {
+        cancel.ThrowIfCancellationRequested();
+        await using var context = await _contextFactory.CreateDbContextAsync(cancel);
+
+        // 保留 7 天内过期的令牌，便于排查会话问题
+        var threshold = DateTime.Now.AddDays(-7);
+        var accessDeleted = await context.TokenAccess
+            .Where(x => x.ExpirationTime < threshold)
+            .ExecuteDeleteAsync(cancel);
+        var refreshDeleted = await context.TokenRefresh
+            .Where(x => x.ExpirationTime < threshold)
+            .ExecuteDeleteAsync(cancel);
+
+        _logger.LogInformation("过期令牌清理完成：AccessToken {AccessDeleted} 条，RefreshToken {RefreshDeleted} 条", accessDeleted, refreshDeleted);
+    }
+
+    /// <summary>
     /// 测试任务：用于验证优雅退出
     /// </summary>
     public async Task TestGracefulShutdown(CancellationToken cancel)

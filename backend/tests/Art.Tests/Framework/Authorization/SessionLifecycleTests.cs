@@ -1,0 +1,137 @@
+using Art.Core.Services.Admin.System;
+using Art.Domain.Enums;
+using Art.Domain.Exceptions;
+using Art.Infra.Cache;
+using Art.Infra.Common;
+using Art.Infra.Framework;
+using Art.Tests.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Xunit;
+
+namespace Art.Tests.Framework.Authorization;
+
+/// <summary>
+/// 会话生命周期：退出、改密、禁用、重置密码后旧会话立即失效
+/// </summary>
+public class SessionLifecycleTests
+{
+    private static readonly ApiMeta AdminGroup = new() { AuthType = TokenType.平台端 };
+
+    [Fact]
+    public async Task Logout_InvalidatesAccessTokenRefreshTokenAndCache()
+    {
+        using var db = new TestDatabase();
+        var harness = new AuthorizationHarness(db);
+        var user = db.AddUser("user");
+        string refreshToken;
+        string token;
+        await using (var context = db.CreateDbContext())
+        {
+            var issued = await new Art.Core.Shared.TokenService(context, harness.Cache).CreateTokenAsync(user.Id, TokenType.平台端);
+            token = issued.Token;
+            refreshToken = issued.RefreshToken;
+        }
+
+        Assert.True((await harness.InvokeAsync(token, AdminGroup)).NextCalled);
+        Assert.NotEmpty(harness.Cache.CachedTokenHashes);
+
+        using (var scope = new AdminScope(db, user, harness.Cache))
+        {
+            scope.User.AccessToken = token;
+            await scope.Users.LogoutAsync();
+        }
+
+        Assert.Empty(harness.Cache.CachedTokenHashes);
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
+        using (var scope = new AdminScope(db, user, harness.Cache))
+            await Assert.ThrowsAsync<UnauthorizedException>(() => scope.Users.RefreshTokenAsync(refreshToken));
+    }
+
+    [Fact]
+    public async Task ChangePassword_RevokesOtherSessions_KeepsCurrentSession()
+    {
+        using var db = new TestDatabase();
+        var harness = new AuthorizationHarness(db);
+        var user = db.AddUser("user");
+        var current = await harness.LoginAsync(user);
+        var otherDevice = await harness.LoginAsync(user);
+        await harness.InvokeAsync(otherDevice, AdminGroup);
+
+        using (var scope = new AdminScope(db, user, harness.Cache))
+        {
+            scope.User.AccessToken = current;
+            await scope.Users.ChangePasswordAsync(new ChangePasswordRequest { OldPassword = "old-password", NewPassword = "new-password" });
+        }
+
+        Assert.True((await harness.InvokeAsync(current, AdminGroup)).NextCalled);
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(otherDevice, AdminGroup));
+    }
+
+    [Fact]
+    public async Task DisablingUser_RevokesCachedSessionsImmediately()
+    {
+        using var db = new TestDatabase();
+        var harness = new AuthorizationHarness(db);
+        var root = db.AddUser("root", isSuper: true);
+        var user = db.AddUser("user");
+        var token = await harness.LoginAsync(user);
+        Assert.True((await harness.InvokeAsync(token, AdminGroup)).NextCalled);
+
+        using (var scope = new AdminScope(db, root, harness.Cache))
+            await scope.Users.UpdateUserAsync(new UpdateUserRequest { Id = user.Id, Status = ActiveStatus.不可用 });
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
+    }
+
+    [Fact]
+    public async Task AdminResettingPassword_RevokesUserSessions()
+    {
+        using var db = new TestDatabase();
+        var harness = new AuthorizationHarness(db);
+        var root = db.AddUser("root", isSuper: true);
+        var user = db.AddUser("user");
+        var token = await harness.LoginAsync(user);
+        await harness.InvokeAsync(token, AdminGroup);
+
+        using (var scope = new AdminScope(db, root, harness.Cache))
+            await scope.Users.UpdateUserAsync(new UpdateUserRequest { Id = user.Id, Password = "reset-password" });
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
+    }
+
+    [Fact]
+    public async Task CachedUser_IsRejectedOnceTokenExpires()
+    {
+        using var db = new TestDatabase();
+        var harness = new AuthorizationHarness(db);
+        var token = await harness.LoginAsync(db.AddUser("user"));
+        harness.Cache.SetUser(TokenHelper.Hash(token), new CachedUserInfo
+        {
+            UserId = 1,
+            TokenType = TokenType.平台端,
+            ExpiresAt = DateTime.Now.AddSeconds(-1)
+        }, TimeSpan.FromMinutes(10));
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
+    }
+
+    [Fact]
+    public async Task CacheLifetime_DoesNotExceedTokenLifetime()
+    {
+        using var db = new TestDatabase();
+        var harness = new AuthorizationHarness(db);
+        var token = await harness.LoginAsync(db.AddUser("user"));
+        var hash = TokenHelper.Hash(token);
+        await using (var context = db.CreateDbContext())
+        {
+            await context.TokenAccess.Where(x => x.Token == hash)
+                .ExecuteUpdateAsync(x => x.SetProperty(t => t.ExpirationTime, DateTime.Now.AddSeconds(30)));
+        }
+
+        await harness.InvokeAsync(token, AdminGroup);
+
+        var cachedUntil = harness.Cache.ExpiresAtOf(hash);
+        Assert.NotNull(cachedUntil);
+        Assert.True(cachedUntil <= DateTime.UtcNow.AddSeconds(31));
+    }
+}

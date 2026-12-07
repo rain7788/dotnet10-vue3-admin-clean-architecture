@@ -30,7 +30,7 @@ public sealed class AdminScope : IDisposable
     public PermissionChecker Permission { get; }
     public IConfiguration Configuration { get; }
 
-    public TokenService Tokens => new(Context);
+    public TokenService Tokens => new(Context, Cache);
     public SysUserService Users => new(Context, User, Tokens, UnusedRedis, Permission, Configuration);
     public SysRoleService Roles => new(Context, User, Permission);
     public SysMenuService Menus => new(Context, User, Permission);
