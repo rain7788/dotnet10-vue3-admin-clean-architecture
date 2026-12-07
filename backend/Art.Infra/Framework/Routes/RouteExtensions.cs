@@ -73,4 +73,14 @@ public static class RouteExtensions
     {
         return builder.WithMetadata(new ApiMeta { AuthType = tokenType });
     }
+
+    /// <summary>
+    /// 设置接口权限：当前用户拥有任意一个权限标识即可访问（超级管理员直接放行）
+    /// 权限标识为 sys_menu.code（页面）或 sys_permission.code（按钮），见 PermissionCodes
+    /// </summary>
+    public static TBuilder RequirePermission<TBuilder>(this TBuilder builder, params string[] codes)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        return builder.WithMetadata(new PermissionMeta(codes));
+    }
 }

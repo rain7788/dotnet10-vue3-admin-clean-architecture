@@ -45,11 +45,13 @@ public class SysUserRouter : IAdminRouterBase
         // 获取用户列表
         userGroup.MapPost("list", async (UserListRequest request, SysUserService service) =>
             await service.GetUserListAsync(request))
+            .RequirePermission(PermissionCodes.UserPage)
             .WithSummary("获取用户列表");
 
         // 新增/更新用户
         userGroup.MapPost("update", async (UpdateUserRequest request, SysUserService service) =>
             await service.UpdateUserAsync(request))
+            .RequirePermission(PermissionCodes.UserAdd, PermissionCodes.UserEdit)
             .WithSummary("新增/更新用户");
 
         // 删除用户
@@ -58,6 +60,7 @@ public class SysUserRouter : IAdminRouterBase
             await service.DeleteUserAsync(id);
             return Results.Ok(new { message = "删除成功" });
         })
+            .RequirePermission(PermissionCodes.UserDelete)
             .WithSummary("删除用户");
     }
 }

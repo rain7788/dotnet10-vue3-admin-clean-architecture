@@ -13,7 +13,8 @@ public class DemoDistributedLockRouter : IAdminRouterBase
     {
         var g = group.MapGroup("demo/lock")
             .WithGroupName(ApiGroups.Admin)
-            .WithTags("Demo-分布式锁");
+            .WithTags("Demo-分布式锁")
+            .RequirePermission(PermissionCodes.DemoDistributedLockPage);
 
         // TryLock：立即返回
         g.MapPost("try", async (DemoTryLockRequest request, DemoDistributedLockService service) =>

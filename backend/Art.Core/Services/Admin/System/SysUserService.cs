@@ -22,6 +22,7 @@ public class SysUserService
     private readonly RequestContext _user;
     private readonly TokenService _tokenService;
     private readonly RedisClient _cache;
+    private readonly PermissionChecker _permission;
     private readonly bool _isDemoMode;
 
     public SysUserService(
@@ -29,12 +30,14 @@ public class SysUserService
         RequestContext user,
         TokenService tokenService,
         RedisClient cache,
+        PermissionChecker permission,
         IConfiguration configuration)
     {
         _context = context;
         _user = user;
         _tokenService = tokenService;
         _cache = cache;
+        _permission = permission;
         _isDemoMode = configuration.GetValue<bool>("Settings:DemoMode");
     }
 
@@ -252,12 +255,19 @@ public class SysUserService
     {
         SysUser? user = null;
 
+        // 新增和编辑分别校验按钮权限
+        await _permission.EnsureAnyAsync(request.Id.HasValue ? PermissionCodes.UserEdit : PermissionCodes.UserAdd);
+
         // 有 ID 则为更新
         if (request.Id.HasValue)
         {
             user = await _context.SysUser.FirstOrDefaultAsync(x => x.Id == request.Id.Value);
             if (user == null)
                 throw new BadRequestException("用户不存在");
+
+            // 只有超级管理员可以修改超级管理员
+            if (user.IsSuper && !_user.IsSuper)
+                throw new ForbiddenException("无权修改超级管理员");
 
             // 超级管理员不能修改状态
             if (user.IsSuper && request.Status.HasValue && request.Status.Value != ActiveStatus.正常)
@@ -293,30 +303,47 @@ public class SysUserService
         user.Avatar = request.Avatar ?? user.Avatar;
         user.Status = request.Status ?? user.Status;
 
+        // 处理用户角色关联（ID 在实体创建时已生成，与用户信息在同一次 SaveChanges 中提交）
+        if (request.RoleIds != null)
+            await ReplaceUserRolesAsync(user.Id, request.RoleIds);
+
         await _context.SaveChangesAsync();
 
-        // 处理用户角色关联
-        if (request.RoleIds != null)
+        return new UpdateUserResponse { Id = user.Id };
+    }
+
+    /// <summary>
+    /// 替换用户角色：校验角色存在，非超级管理员只能分配自己拥有的角色
+    /// </summary>
+    private async Task ReplaceUserRolesAsync(long userId, IEnumerable<long> roleIds)
+    {
+        var requestedRoleIds = roleIds.ToHashSet();
+
+        var existingRoleCount = await _context.SysRole.CountAsync(x => requestedRoleIds.Contains(x.Id));
+        if (existingRoleCount != requestedRoleIds.Count)
+            throw new BadRequestException("角色不存在");
+
+        var existingRoles = await _context.SysUserRole.Where(x => x.UserId == userId).ToListAsync();
+
+        if (!_user.IsSuper)
         {
-            // 删除现有角色关联
-            var existingRoles = await _context.SysUserRole.Where(x => x.UserId == user.Id).ToListAsync();
-            if (existingRoles.Any())
-                _context.RemoveRange(existingRoles);
-
-            // 添加新角色关联
-            foreach (var roleId in request.RoleIds.Distinct())
-            {
-                _context.Add(new SysUserRole
-                {
-                    UserId = user.Id,
-                    RoleId = roleId
-                });
-            }
-
-            await _context.SaveChangesAsync();
+            var grants = await _permission.GetCurrentUserGrantsAsync();
+            var addedRoleIds = requestedRoleIds.Except(existingRoles.Select(x => x.RoleId));
+            if (addedRoleIds.Any(roleId => !grants.RoleIds.Contains(roleId)))
+                throw new ForbiddenException("不能分配自己未拥有的角色");
         }
 
-        return new UpdateUserResponse { Id = user.Id };
+        _context.RemoveRange(existingRoles.Where(x => !requestedRoleIds.Contains(x.RoleId)));
+
+        var keptRoleIds = existingRoles.Select(x => x.RoleId).ToHashSet();
+        foreach (var roleId in requestedRoleIds.Where(roleId => !keptRoleIds.Contains(roleId)))
+        {
+            _context.Add(new SysUserRole
+            {
+                UserId = userId,
+                RoleId = roleId
+            });
+        }
     }
 
     /// <summary>
@@ -330,6 +357,9 @@ public class SysUserService
 
         if (user.IsSuper)
             throw new BadRequestException("超级管理员不能删除");
+
+        if (user.Id == _user.Id)
+            throw new BadRequestException("不能删除当前登录用户");
 
         // 删除用户角色关联
         var userRoles = await _context.SysUserRole.Where(x => x.UserId == user.Id).ToListAsync();

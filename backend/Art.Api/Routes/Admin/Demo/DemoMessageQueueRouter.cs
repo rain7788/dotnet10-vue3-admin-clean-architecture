@@ -13,7 +13,8 @@ public class DemoMessageQueueRouter : IAdminRouterBase
     {
         var g = group.MapGroup("demo/queue")
             .WithGroupName(ApiGroups.Admin)
-            .WithTags("Demo-消息队列");
+            .WithTags("Demo-消息队列")
+            .RequirePermission(PermissionCodes.DemoMessageQueuePage);
 
         // 入队：LPUSH
         g.MapPost("enqueue", async (DemoEnqueueMessageRequest request, DemoMessageQueueService service) =>

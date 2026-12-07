@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Art.Domain.Constants;
 using Art.Domain.Entities;
 using Art.Domain.Enums;
 using Art.Domain.Exceptions;
@@ -16,11 +17,13 @@ public class SysMenuService
 {
     private readonly ArtDbContext _context;
     private readonly RequestContext _user;
+    private readonly PermissionChecker _permission;
 
-    public SysMenuService(ArtDbContext context, RequestContext user)
+    public SysMenuService(ArtDbContext context, RequestContext user, PermissionChecker permission)
     {
         _context = context;
         _user = user;
+        _permission = permission;
     }
 
     /// <summary>
@@ -99,24 +102,12 @@ public class SysMenuService
         // 构建菜单查询
         var menuQuery = _context.SysMenu.Where(m => m.Status == ActiveStatus.正常);
 
-        List<long> userRoleIds = new();
+        // 只统计启用角色的授权，禁用角色立即失效
+        var grants = currentUser.IsSuper ? UserGrants.Empty : await _permission.GetGrantsAsync(currentUser.Id);
         if (!currentUser.IsSuper)
         {
-            // 获取用户角色
-            userRoleIds = await _context.SysUserRole
-                .Where(x => x.UserId == _user.Id)
-                .Select(x => x.RoleId)
-                .ToListAsync();
-
-            // 获取角色拥有的菜单ID
-            var userMenuIds = await _context.SysRoleMenu
-                .Where(x => userRoleIds.Contains(x.RoleId))
-                .Select(x => x.MenuId)
-                .Distinct()
-                .ToListAsync();
-
-            // 递归获取所有父级菜单ID
-            var allMenuIds = await GetMenuIdsWithParentsAsync(userMenuIds);
+            // 递归补全所有父级菜单ID
+            var allMenuIds = await _permission.GetMenuIdsWithAncestorsAsync(grants.MenuIds);
             menuQuery = menuQuery.Where(m => allMenuIds.Contains(m.Id));
         }
 
@@ -170,11 +161,7 @@ public class SysMenuService
         }
         else
         {
-            var userPermIds = await _context.SysRolePermission
-                .Where(x => userRoleIds.Contains(x.RoleId))
-                .Select(x => x.PermissionId)
-                .Distinct()
-                .ToListAsync();
+            var userPermIds = grants.PermissionIds.ToList();
 
             permissions = await _context.SysPermission
                 .Where(p => menuIds.Contains(p.MenuId) && userPermIds.Contains(p.Id) && p.Status == ActiveStatus.正常)
@@ -209,6 +196,9 @@ public class SysMenuService
     public async Task<UpdateMenuResponse> UpdateMenuAsync(UpdateMenuRequest request)
     {
         SysMenu? menu = null;
+
+        // 新增和编辑分别校验按钮权限
+        await _permission.EnsureAnyAsync(request.Id.HasValue ? PermissionCodes.MenuEdit : PermissionCodes.MenuAdd);
 
         if (request.Id.HasValue)
         {
@@ -305,6 +295,9 @@ public class SysMenuService
     {
         SysPermission? permission = null;
 
+        // 按钮权限属于菜单配置：新增按钮需要菜单新增权限，编辑按钮需要菜单编辑权限
+        await _permission.EnsureAnyAsync(request.Id.HasValue ? PermissionCodes.MenuEdit : PermissionCodes.MenuAdd);
+
         if (request.Id.HasValue)
         {
             permission = await _context.SysPermission.FirstOrDefaultAsync(x => x.Id == request.Id.Value);
@@ -395,37 +388,6 @@ public class SysMenuService
                 return x;
             })
             .ToList();
-    }
-
-    /// <summary>
-    /// 递归获取菜单ID及其所有父级菜单ID
-    /// </summary>
-    private async Task<HashSet<long>> GetMenuIdsWithParentsAsync(List<long> menuIds)
-    {
-        if (!menuIds.Any())
-            return new HashSet<long>();
-
-        var allMenuParentMap = await _context.SysMenu
-            .Where(m => m.Status == ActiveStatus.正常)
-            .Select(m => new { m.Id, m.ParentId })
-            .ToDictionaryAsync(m => m.Id, m => m.ParentId);
-
-        var result = new HashSet<long>(menuIds);
-        var queue = new Queue<long>(menuIds);
-
-        while (queue.Count > 0)
-        {
-            var currentId = queue.Dequeue();
-            if (allMenuParentMap.TryGetValue(currentId, out var parentId) &&
-                parentId.HasValue &&
-                !result.Contains(parentId.Value))
-            {
-                result.Add(parentId.Value);
-                queue.Enqueue(parentId.Value);
-            }
-        }
-
-        return result;
     }
 
     #endregion

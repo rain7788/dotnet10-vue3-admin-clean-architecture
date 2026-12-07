@@ -1,15 +1,13 @@
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
-using RedisClient = FreeRedis.RedisClient;
 using Microsoft.Extensions.Hosting;
-using Art.Domain.Constants;
 using Art.Domain.Enums;
 using Art.Domain.Exceptions;
 using Microsoft.Extensions.Logging;
+using Art.Infra.Cache;
 using Art.Infra.Data;
 using System.Text;
-using System.Text.Json;
 using Serilog;
 
 namespace Art.Infra.Framework.Middlewares;
@@ -43,11 +41,13 @@ public class AuthorizationMiddleware
         HttpContext context,
         ArtDbContext dbContext,
         RequestContext requestContext,
-        RedisClient cache)
+        IAuthCache cache,
+        PermissionChecker permissionChecker)
     {
-        // 获取路由元数据
-        var apiMeta = context.GetEndpoint()?.Metadata.GetMetadata<ApiMeta>();
-        var requiredTokenType = apiMeta?.AuthType;
+        // 获取路由元数据（鉴权类型和接口权限分开存放，互不覆盖）
+        var endpointMetadata = context.GetEndpoint()?.Metadata;
+        var requiredTokenType = endpointMetadata?.GetMetadata<ApiMeta>()?.AuthType;
+        var permissionMeta = endpointMetadata?.GetMetadata<PermissionMeta>();
 
         // 提取 Token
         var token = ExtractToken(context);
@@ -58,6 +58,10 @@ public class AuthorizationMiddleware
 
         // 提取租户 ID（从 Header 或其他来源）
         ExtractTenantId(context, requestContext);
+
+        // 声明了接口权限的接口只对平台端用户开放，即使被误标记为匿名也必须登录
+        if (permissionMeta != null && (requiredTokenType == null || requiredTokenType == TokenType.无))
+            requiredTokenType = TokenType.平台端;
 
         // 如果需要鉴权
         if (requiredTokenType != null && requiredTokenType != TokenType.无)
@@ -80,6 +84,10 @@ public class AuthorizationMiddleware
             if (userInfo != null)
                 PopulateContext(requestContext, userInfo);
         }
+
+        // 接口权限校验（超级管理员直接放行）
+        if (permissionMeta != null && !await permissionChecker.HasAnyAsync(permissionMeta.Codes))
+            throw new ForbiddenException("没有操作权限");
 
         // 记录用户信息到 Serilog DiagnosticContext（用于日志字段提取）
         _diagnosticContext.Set("UserId", requestContext.Id > 0 ? requestContext.Id.ToString() : null);
@@ -164,18 +172,17 @@ public class AuthorizationMiddleware
     private async Task<CachedUserInfo?> GetUserInfo(
         string token,
         ArtDbContext dbContext,
-        RedisClient cache)
+        IAuthCache cache)
     {
         var tokenHash = ComputeMd5(token);
-        var cacheKey = CacheKeys.UserToken(tokenHash);
         var cacheExpire = _hostEnvironment.IsProduction()
             ? TimeSpan.FromMinutes(10)
             : TimeSpan.FromMinutes(1);
 
         // 尝试从缓存获取
-        var cached = cache.Get<string>(cacheKey);
-        if (!string.IsNullOrEmpty(cached))
-            return JsonSerializer.Deserialize<CachedUserInfo>(cached);
+        var cached = cache.GetUser(tokenHash);
+        if (cached != null)
+            return cached;
 
         // 从数据库查询 Token 信息
         var tokenInfo = await dbContext.TokenAccess
@@ -218,8 +225,7 @@ public class AuthorizationMiddleware
         // 写入缓存
         if (userInfo != null)
         {
-            var json = JsonSerializer.Serialize(userInfo);
-            cache.Set(cacheKey, json, (int)cacheExpire.TotalSeconds);
+            cache.SetUser(tokenHash, userInfo, cacheExpire);
 
             // 异步更新最近活跃时间（不阻塞主流程，使用独立的 DbContext）
             _ = UpdateLastActiveTimeAsync(tokenInfo.Type, tokenInfo.UserId);
@@ -279,27 +285,4 @@ public class AuthorizationMiddleware
         var bytes = MD5.HashData(Encoding.UTF8.GetBytes(input));
         return Convert.ToHexString(bytes).ToLowerInvariant();
     }
-}
-
-/// <summary>
-/// 缓存的用户信息
-/// </summary>
-public class CachedUserInfo
-{
-    public long? UserId { get; set; }
-    public long? PlayerId { get; set; }
-    public string? Name { get; set; }
-    public string? Account { get; set; }
-    public TokenType? TokenType { get; set; }
-    public ClientType? ClientType { get; set; }
-
-    /// <summary>
-    /// 用户所属租户 ID
-    /// </summary>
-    public string? TenantId { get; set; }
-
-    /// <summary>
-    /// 是否超级管理员
-    /// </summary>
-    public bool IsSuper { get; set; }
 }

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Art.Domain.Constants;
 using Art.Domain.Entities;
 using Art.Domain.Enums;
 using Art.Domain.Exceptions;
@@ -16,11 +17,13 @@ public class SysRoleService
 {
     private readonly ArtDbContext _context;
     private readonly RequestContext _user;
+    private readonly PermissionChecker _permission;
 
-    public SysRoleService(ArtDbContext context, RequestContext user)
+    public SysRoleService(ArtDbContext context, RequestContext user, PermissionChecker permission)
     {
         _context = context;
         _user = user;
+        _permission = permission;
     }
 
     /// <summary>
@@ -114,6 +117,9 @@ public class SysRoleService
     {
         SysRole? role = null;
 
+        // 新增和编辑分别校验按钮权限
+        await _permission.EnsureAnyAsync(request.Id.HasValue ? PermissionCodes.RoleEdit : PermissionCodes.RoleAdd);
+
         // 有 ID 则为更新
         if (request.Id.HasValue)
         {
@@ -147,46 +153,85 @@ public class SysRoleService
         role.Code = request.Code ?? role.Code;
         role.Description = request.Description ?? role.Description;
         role.Status = request.Status ?? role.Status;
+        if (request.Id.HasValue)
+            role.UpdatedTime = DateTime.Now;
 
-        await _context.SaveChangesAsync();
-
-        // 处理角色菜单关联
+        // 处理角色菜单和按钮权限（ID 在实体创建时已生成，与角色信息在同一次 SaveChanges 中提交）
         if (request.MenuIds != null)
-        {
-            var existingMenus = await _context.SysRoleMenu.Where(x => x.RoleId == role.Id).ToListAsync();
-            if (existingMenus.Any())
-                _context.RemoveRange(existingMenus);
+            await ReplaceRoleMenusAsync(role.Id, request.MenuIds);
 
-            foreach (var menuId in request.MenuIds.Distinct())
-            {
-                _context.Add(new SysRoleMenu
-                {
-                    RoleId = role.Id,
-                    MenuId = menuId
-                });
-            }
-        }
-
-        // 处理角色权限关联
         if (request.PermissionIds != null)
-        {
-            var existingPerms = await _context.SysRolePermission.Where(x => x.RoleId == role.Id).ToListAsync();
-            if (existingPerms.Any())
-                _context.RemoveRange(existingPerms);
-
-            foreach (var permId in request.PermissionIds.Distinct())
-            {
-                _context.Add(new SysRolePermission
-                {
-                    RoleId = role.Id,
-                    PermissionId = permId
-                });
-            }
-        }
+            await ReplaceRolePermissionsAsync(role.Id, request.PermissionIds);
 
         await _context.SaveChangesAsync();
 
         return new UpdateRoleResponse { Id = role.Id };
+    }
+
+    /// <summary>
+    /// 替换角色菜单：校验菜单存在，非超级管理员只能授予自己可访问的菜单
+    /// </summary>
+    private async Task ReplaceRoleMenusAsync(long roleId, IEnumerable<long> menuIds)
+    {
+        var requestedMenuIds = menuIds.ToHashSet();
+
+        var existingMenuCount = await _context.SysMenu.CountAsync(x => requestedMenuIds.Contains(x.Id));
+        if (existingMenuCount != requestedMenuIds.Count)
+            throw new BadRequestException("菜单不存在");
+
+        var existing = await _context.SysRoleMenu.Where(x => x.RoleId == roleId).ToListAsync();
+        var existingIds = existing.Select(x => x.MenuId).ToHashSet();
+
+        if (!_user.IsSuper)
+        {
+            // 父级菜单随子菜单一起可见，允许授予
+            var grants = await _permission.GetCurrentUserGrantsAsync();
+            var grantableMenuIds = await _permission.GetMenuIdsWithAncestorsAsync(grants.MenuIds);
+            if (requestedMenuIds.Except(existingIds).Any(menuId => !grantableMenuIds.Contains(menuId)))
+                throw new ForbiddenException("不能授予自己未拥有的菜单");
+        }
+
+        _context.RemoveRange(existing.Where(x => !requestedMenuIds.Contains(x.MenuId)));
+        foreach (var menuId in requestedMenuIds.Where(menuId => !existingIds.Contains(menuId)))
+        {
+            _context.Add(new SysRoleMenu
+            {
+                RoleId = roleId,
+                MenuId = menuId
+            });
+        }
+    }
+
+    /// <summary>
+    /// 替换角色按钮权限：校验权限存在，非超级管理员只能授予自己拥有的权限
+    /// </summary>
+    private async Task ReplaceRolePermissionsAsync(long roleId, IEnumerable<long> permissionIds)
+    {
+        var requestedPermissionIds = permissionIds.ToHashSet();
+
+        var existingPermissionCount = await _context.SysPermission.CountAsync(x => requestedPermissionIds.Contains(x.Id));
+        if (existingPermissionCount != requestedPermissionIds.Count)
+            throw new BadRequestException("权限不存在");
+
+        var existing = await _context.SysRolePermission.Where(x => x.RoleId == roleId).ToListAsync();
+        var existingIds = existing.Select(x => x.PermissionId).ToHashSet();
+
+        if (!_user.IsSuper)
+        {
+            var grants = await _permission.GetCurrentUserGrantsAsync();
+            if (requestedPermissionIds.Except(existingIds).Any(permissionId => !grants.PermissionIds.Contains(permissionId)))
+                throw new ForbiddenException("不能授予自己未拥有的权限");
+        }
+
+        _context.RemoveRange(existing.Where(x => !requestedPermissionIds.Contains(x.PermissionId)));
+        foreach (var permissionId in requestedPermissionIds.Where(permissionId => !existingIds.Contains(permissionId)))
+        {
+            _context.Add(new SysRolePermission
+            {
+                RoleId = roleId,
+                PermissionId = permissionId
+            });
+        }
     }
 
     /// <summary>

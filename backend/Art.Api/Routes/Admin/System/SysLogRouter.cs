@@ -1,8 +1,6 @@
 using Art.Core.Services.Admin.System;
 using Art.Domain.Constants;
-using Art.Domain.Enums;
 using Art.Domain.Models.Admin;
-using Art.Infra.Framework;
 using Art.Infra.Framework.Routes;
 
 namespace Art.Api.Routes.Admin.System;
@@ -21,7 +19,7 @@ public class SysLogRouter : IAdminRouterBase
         // 获取日志列表
         logGroup.MapPost("list", async (SysLogListRequest request, SysLogService service) =>
             await service.GetListAsync(request))
-            .WithMetadata(new ApiMeta { AuthType = TokenType.平台端 })
+            .RequirePermission(PermissionCodes.LogPage)
             .WithSummary("获取日志列表");
     }
 }
