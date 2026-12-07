@@ -4,81 +4,151 @@ using Serilog.Configuration;
 using Serilog.Core;
 using Serilog.Events;
 using System.Text.Json;
+using System.Threading.Channels;
 
 namespace Art.Infra.Logging;
 
 /// <summary>
 /// 自定义 MySQL Sink - 支持按天分表
 /// 日志会写入当天对应的表 logs_YYYYMMDD
+/// - Emit 只写入有界队列，不阻塞请求线程；队列满时丢弃新日志并计数
+/// - 单个后台消费者按批量或时间间隔写库
+/// - Dispose 时停止接收并在超时时间内排空队列
 /// </summary>
 public class DailyMySqlSink : ILogEventSink, IDisposable
 {
-    private readonly string _connectionString;
-    private readonly DailyLogTableManager _tableManager;
+    /// <summary>
+    /// 队列容量（超过后丢弃新日志）
+    /// </summary>
+    internal const int DefaultQueueCapacity = 10_000;
+
+    /// <summary>
+    /// 关闭时等待日志写完的最长时间
+    /// </summary>
+    private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(10);
+
+    private readonly Func<IReadOnlyList<LogEvent>, Task> _writeBatch;
     private readonly int _batchSize;
     private readonly TimeSpan _flushInterval;
-    private readonly List<LogEvent> _buffer;
-    private readonly object _lock = new();
-    private readonly Timer _flushTimer;
-    private bool _disposed;
+    private readonly Channel<LogEvent> _queue;
+    private readonly Task _consumer;
+    private long _droppedCount;
+    private long _failedCount;
+    private int _disposed;
+
+    private readonly string _connectionString;
+    private readonly DailyLogTableManager? _tableManager;
 
     public DailyMySqlSink(
         string connectionString,
         int batchSize = 50,
         TimeSpan? flushInterval = null)
+        : this(connectionString, null, batchSize, flushInterval, DefaultQueueCapacity)
+    {
+    }
+
+    /// <summary>
+    /// 测试用：自定义批量写入逻辑
+    /// </summary>
+    internal DailyMySqlSink(
+        Func<IReadOnlyList<LogEvent>, Task> writeBatch,
+        int batchSize,
+        TimeSpan? flushInterval,
+        int queueCapacity)
+        : this(string.Empty, writeBatch, batchSize, flushInterval, queueCapacity)
+    {
+    }
+
+    private DailyMySqlSink(
+        string connectionString,
+        Func<IReadOnlyList<LogEvent>, Task>? writeBatch,
+        int batchSize,
+        TimeSpan? flushInterval,
+        int queueCapacity)
     {
         _connectionString = connectionString;
-        _tableManager = new DailyLogTableManager(connectionString);
+        _tableManager = writeBatch == null ? new DailyLogTableManager(connectionString) : null;
+        _writeBatch = writeBatch ?? (logs => WriteBatchAsync(logs.ToList()));
         _batchSize = batchSize;
         _flushInterval = flushInterval ?? TimeSpan.FromSeconds(2);
-        _buffer = new List<LogEvent>();
-
-        // 启动定时刷新
-        _flushTimer = new Timer(FlushTimerCallback, null, _flushInterval, _flushInterval);
+        _queue = Channel.CreateBounded<LogEvent>(new BoundedChannelOptions(queueCapacity)
+        {
+            // Wait 模式下 TryWrite 在队列满时立即返回 false，不阻塞调用方，便于统计丢弃数
+            FullMode = BoundedChannelFullMode.Wait,
+            SingleReader = true,
+            SingleWriter = false
+        });
+        _consumer = Task.Run(ConsumeAsync);
     }
+
+    /// <summary>
+    /// 因队列已满被丢弃的日志数
+    /// </summary>
+    public long DroppedCount => Interlocked.Read(ref _droppedCount);
+
+    /// <summary>
+    /// 写入数据库失败的日志数
+    /// </summary>
+    public long FailedCount => Interlocked.Read(ref _failedCount);
 
     public void Emit(LogEvent logEvent)
     {
-        if (_disposed) return;
+        if (Volatile.Read(ref _disposed) == 1 || !_queue.Writer.TryWrite(logEvent))
+            Interlocked.Increment(ref _droppedCount);
+    }
 
-        lock (_lock)
+    private async Task ConsumeAsync()
+    {
+        var batch = new List<LogEvent>(_batchSize);
+        var reader = _queue.Reader;
+
+        while (await reader.WaitToReadAsync().ConfigureAwait(false))
         {
-            _buffer.Add(logEvent);
+            var deadline = DateTime.UtcNow + _flushInterval;
+            while (batch.Count < _batchSize)
+            {
+                if (reader.TryRead(out var logEvent))
+                {
+                    batch.Add(logEvent);
+                    continue;
+                }
 
-            if (_buffer.Count >= _batchSize)
-                FlushBuffer();
+                var remaining = deadline - DateTime.UtcNow;
+                if (remaining <= TimeSpan.Zero)
+                    break;
+
+                using var timeout = new CancellationTokenSource(remaining);
+                try
+                {
+                    if (!await reader.WaitToReadAsync(timeout.Token).ConfigureAwait(false))
+                        break;
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+            }
+
+            await WriteSafelyAsync(batch).ConfigureAwait(false);
+            batch.Clear();
         }
     }
 
-    private void FlushTimerCallback(object? state)
+    private async Task WriteSafelyAsync(List<LogEvent> batch)
     {
-        lock (_lock)
+        if (batch.Count == 0)
+            return;
+
+        try
         {
-            if (_buffer.Count > 0)
-                FlushBuffer();
+            await _writeBatch(batch).ConfigureAwait(false);
         }
-    }
-
-    private void FlushBuffer()
-    {
-        if (_buffer.Count == 0) return;
-
-        var logsToWrite = _buffer.ToList();
-        _buffer.Clear();
-
-        // 异步写入，不阻塞主线程
-        Task.Run(async () =>
+        catch (Exception ex)
         {
-            try
-            {
-                await WriteBatchAsync(logsToWrite);
-            }
-            catch (Exception ex)
-            {
-                // 日志写入失败不应影响应用程序
-                Console.Error.WriteLine($"Failed to write logs to MySQL: {ex.Message}");
-            }
-        });
+            // 日志写入失败不应影响应用程序
+            var failed = Interlocked.Add(ref _failedCount, batch.Count);
+            Console.Error.WriteLine($"Failed to write {batch.Count} logs to MySQL (total failed: {failed}): {ex.Message}");
+        }
     }
 
     private async Task WriteBatchAsync(List<LogEvent> logs)
@@ -92,7 +162,7 @@ public class DailyMySqlSink : ILogEventSink, IDisposable
             var tableName = DailyLogTableManager.GetTableName(date);
 
             // 确保表存在
-            await _tableManager.EnsureTableExistsAsync(date);
+            await _tableManager!.EnsureTableExistsAsync(date);
 
             // 批量插入
             await InsertLogsAsync(tableName, group.ToList());
@@ -146,12 +216,13 @@ VALUES
             }
             catch (Exception ex)
             {
+                Interlocked.Increment(ref _failedCount);
                 Console.Error.WriteLine($"Failed to insert log: {ex.Message}");
             }
         }
     }
 
-    private ExtractedProperties ExtractProperties(LogEvent logEvent)
+    internal static ExtractedProperties ExtractProperties(LogEvent logEvent)
     {
         var result = new ExtractedProperties();
         var propertiesDict = new Dictionary<string, object?>();
@@ -159,7 +230,10 @@ VALUES
         foreach (var property in logEvent.Properties)
         {
             var value = GetPropertyValue(property.Value);
-            propertiesDict[property.Key] = value;
+
+            // 请求/响应正文已有独立字段，不在 properties 中重复保存
+            if (property.Key is not ("Request" or "Response"))
+                propertiesDict[property.Key] = value;
 
             // 提取常用字段
             switch (property.Key)
@@ -191,10 +265,10 @@ VALUES
                         result.Elapsed = elapsed;
                     break;
                 case "Request":
-                    result.Request = TruncateContent(value?.ToString(), 10 * 1024); // 限制 10KB
+                    result.Request = TruncateContent(SensitiveDataMasker.MaskJson(value?.ToString()), 10 * 1024); // 限制 10KB
                     break;
                 case "Response":
-                    result.Response = TruncateContent(value?.ToString(), 10 * 1024); // 限制 10KB
+                    result.Response = TruncateContent(SensitiveDataMasker.MaskJson(value?.ToString()), 10 * 1024); // 限制 10KB
                     break;
             }
         }
@@ -226,7 +300,7 @@ VALUES
         };
     }
 
-    private class ExtractedProperties
+    internal class ExtractedProperties
     {
         public string? Json { get; set; }
         public string? RequestPath { get; set; }
@@ -243,17 +317,24 @@ VALUES
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _disposed, 1) == 1)
+            return;
 
-        _flushTimer.Dispose();
-
-        // 最后刷新一次
-        lock (_lock)
+        // 停止接收新日志，等待队列中的日志写完
+        _queue.Writer.TryComplete();
+        try
         {
-            if (_buffer.Count > 0)
-                FlushBuffer();
+            if (!_consumer.Wait(ShutdownTimeout))
+                Console.Error.WriteLine($"MySQL log sink did not drain within {ShutdownTimeout.TotalSeconds}s");
         }
+        catch (AggregateException ex)
+        {
+            Console.Error.WriteLine($"MySQL log sink stopped with error: {ex.InnerException?.Message}");
+        }
+
+        var dropped = DroppedCount;
+        if (dropped > 0)
+            Console.Error.WriteLine($"MySQL log sink dropped {dropped} logs because the queue was full");
     }
 }
 

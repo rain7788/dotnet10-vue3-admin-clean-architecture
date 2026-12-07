@@ -83,4 +83,13 @@ public static class RouteExtensions
     {
         return builder.WithMetadata(new PermissionMeta(codes));
     }
+
+    /// <summary>
+    /// 不记录请求体和响应体（用于包含密码、令牌等凭据的接口）
+    /// </summary>
+    public static TBuilder SkipBodyLogging<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        return builder.WithMetadata(SkipBodyLoggingMeta.Instance);
+    }
 }

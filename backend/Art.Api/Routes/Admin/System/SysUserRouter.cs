@@ -21,12 +21,14 @@ public class SysUserRouter : IAdminRouterBase
         userGroup.MapPost("login", async (LoginRequest request, SysUserService service) =>
             await service.LoginAsync(request))
             .WithMetadata(new ApiMeta { AuthType = TokenType.无 })
+            .SkipBodyLogging()
             .WithSummary("登录");
 
         // 刷新 Token（无需鉴权）
         userGroup.MapPost("token/refresh", (RefreshTokenRequest request, SysUserService service) =>
             service.RefreshToken(request.RefreshToken))
             .WithMetadata(new ApiMeta { AuthType = TokenType.无 })
+            .SkipBodyLogging()
             .WithSummary("刷新Token");
 
         // 获取当前用户信息
@@ -40,6 +42,7 @@ public class SysUserRouter : IAdminRouterBase
             await service.ChangePasswordAsync(request);
             return Results.Ok(new { message = "密码修改成功" });
         })
+            .SkipBodyLogging()
             .WithSummary("修改密码");
 
         // 获取用户列表

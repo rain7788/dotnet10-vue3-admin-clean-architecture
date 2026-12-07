@@ -1,6 +1,5 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using MySqlConnector;
@@ -23,16 +22,6 @@ public class SysLogService
     private readonly RequestContext _user;
     private readonly ArtDbContext _context;
     private readonly string _connectionString;
-
-    private static readonly HashSet<string> SensitiveFields = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "password",
-        "pwd",
-        "newPassword",
-        "oldPassword",
-        "token",
-        "refreshToken"
-    };
 
     public SysLogService(RequestContext user, ArtDbContext context)
     {
@@ -241,8 +230,8 @@ LIMIT {skip}, {take}";
             UserId = reader.IsDBNull(reader.GetOrdinal("user_id")) ? null : reader.GetString("user_id"),
             UserName = reader.IsDBNull(reader.GetOrdinal("user_name")) ? null : reader.GetString("user_name"),
             Elapsed = reader.IsDBNull(reader.GetOrdinal("elapsed")) ? null : reader.GetDecimal("elapsed"),
-            Request = FormatJson(DesensitizeJson(reader.IsDBNull(reader.GetOrdinal("request")) ? null : reader.GetString("request"))),
-            Response = FormatJson(DesensitizeJson(reader.IsDBNull(reader.GetOrdinal("response")) ? null : reader.GetString("response")))
+            Request = FormatJson(SensitiveDataMasker.MaskJson(reader.IsDBNull(reader.GetOrdinal("request")) ? null : reader.GetString("request"))),
+            Response = FormatJson(SensitiveDataMasker.MaskJson(reader.IsDBNull(reader.GetOrdinal("response")) ? null : reader.GetString("response")))
         };
 
         return item;
@@ -268,64 +257,6 @@ LIMIT {skip}, {take}";
         catch
         {
             return json;
-        }
-    }
-
-    /// <summary>
-    /// 对 JSON 中的敏感字段进行脱敏
-    /// </summary>
-    private static string? DesensitizeJson(string? json)
-    {
-        if (string.IsNullOrWhiteSpace(json))
-            return json;
-
-        try
-        {
-            var node = JsonNode.Parse(json);
-            if (node == null)
-                return json;
-
-            DesensitizeJsonNode(node);
-            return node.ToJsonString();
-        }
-        catch
-        {
-            return json;
-        }
-    }
-
-    private static void DesensitizeJsonNode(JsonNode node)
-    {
-        switch (node)
-        {
-            case JsonObject obj:
-                {
-                    var keys = new List<string>();
-                    foreach (var pair in obj)
-                        keys.Add(pair.Key);
-
-                    foreach (var key in keys)
-                    {
-                        if (!obj.TryGetPropertyValue(key, out var value) || value == null)
-                            continue;
-
-                        if (SensitiveFields.Contains(key))
-                        {
-                            obj[key] = "***";
-                            continue;
-                        }
-
-                        DesensitizeJsonNode(value);
-                    }
-                    break;
-                }
-            case JsonArray arr:
-                foreach (var item in arr)
-                {
-                    if (item != null)
-                        DesensitizeJsonNode(item);
-                }
-                break;
         }
     }
 
