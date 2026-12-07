@@ -92,4 +92,13 @@ public static class RouteExtensions
     {
         return builder.WithMetadata(SkipBodyLoggingMeta.Instance);
     }
+
+    /// <summary>
+    /// 成功请求不写请求日志（用于健康检查等高频探针接口），失败仍会记录
+    /// </summary>
+    public static TBuilder SkipRequestLogging<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+    {
+        return builder.WithMetadata(SkipRequestLoggingMeta.Instance);
+    }
 }

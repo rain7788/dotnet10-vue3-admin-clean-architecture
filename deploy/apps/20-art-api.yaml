@@ -49,16 +49,24 @@ spec:
                 secretKeyRef:
                   name: art-api-conn
                   key: ConnectionStrings__Redis
+          # 就绪探针检查 MySQL 和 Redis，依赖不可用时摘除流量
           readinessProbe:
-            tcpSocket:
-              port: 80
+            httpGet:
+              path: /common/health/ready
+              port: http
             initialDelaySeconds: 10
             periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # 存活探针不检查外部依赖，避免数据库或 Redis 故障时反复重启 Pod
           livenessProbe:
-            tcpSocket:
-              port: 80
+            httpGet:
+              path: /common/health/live
+              port: http
             initialDelaySeconds: 30
             periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
           resources:
             requests:
               cpu: 50m

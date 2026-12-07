@@ -11,6 +11,7 @@ using Art.Infra.Framework;
 using Art.Infra.Framework.Jobs;
 using Art.Infra.Framework.Middlewares;
 using Art.Infra.Framework.Routes;
+using Art.Infra.HealthChecks;
 using Art.Infra.Logging;
 using Serilog;
 using Serilog.Events;
@@ -77,6 +78,11 @@ SnowflakeIdGenerator.Initialize(Redis.Client);
 Log.Information("Redis 已初始化，雪花ID生成器已启用 (通过 Redis 分配 WorkerId)");
 
 services.AddMemoryCache();
+
+// 健康检查：/common/health/ready 检查 MySQL 和 Redis
+services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("mysql", timeout: TimeSpan.FromSeconds(3))
+    .AddCheck<RedisHealthCheck>("redis", timeout: TimeSpan.FromSeconds(3));
 
 // 代理转发头：只信任 Settings:TrustedProxyNetworks 中的网段（默认本机和私有网段）
 services.AddTrustedForwardedHeaders(configuration);
@@ -159,7 +165,7 @@ app.Lifetime.ApplicationStopped.Register(() =>
 
 app.UseCors();
 app.UseForwardedHeaders();
-app.UseSerilogRequestLogging();
+app.UseSerilogRequestLogging(options => options.GetLevel = RequestLogLevel.Resolve);
 
 app.UseMiddleware<ExceptionMiddleware>();
 app.UseMiddleware<RequestResponseLoggingMiddleware>();
