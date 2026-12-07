@@ -55,9 +55,6 @@ public class AuthorizationMiddleware
         requestContext.UserAgent = context.Request.Headers.UserAgent.ToString();
         requestContext.RequestIp = GetClientIpAddress(context);
 
-        // 提取租户 ID（从 Header 或其他来源）
-        ExtractTenantId(context, requestContext);
-
         // 声明了接口权限的接口只对平台端用户开放，即使被误标记为匿名也必须登录
         if (permissionMeta != null && (requiredTokenType == null || requiredTokenType == TokenType.无))
             requiredTokenType = TokenType.平台端;
@@ -84,6 +81,9 @@ public class AuthorizationMiddleware
                 PopulateContext(requestContext, userInfo);
         }
 
+        // 租户在认证后确定：普通用户只能使用登录上下文中的租户
+        ResolveTenant(context.Request, requestContext);
+
         // 接口权限校验（超级管理员直接放行）
         if (permissionMeta != null && !await permissionChecker.HasAnyAsync(permissionMeta.Codes))
             throw new ForbiddenException("没有操作权限");
@@ -106,24 +106,23 @@ public class AuthorizationMiddleware
     }
 
     /// <summary>
-    /// 提取租户 ID
-    /// 优先级：Header > Token 中的租户 > 默认值
+    /// 确定当前请求的租户
+    /// - 默认使用登录上下文中的租户（PopulateContext 已填充），未登录为 default
+    /// - 只有超级管理员可以通过 X-Tenant-Id 切换租户
+    /// - 是否忽略租户过滤只能由服务端代码设置，不接受客户端 Header
     /// </summary>
-    private static void ExtractTenantId(HttpContext context, RequestContext requestContext)
+    internal static void ResolveTenant(HttpRequest request, RequestContext requestContext)
     {
-        // 从 Header 中获取租户 ID（用于切换租户）
-        if (context.Request.Headers.TryGetValue("X-Tenant-Id", out var tenantHeader))
+        requestContext.IgnoreTenantFilter = false;
+
+        if (!requestContext.IsSuper)
+            return;
+
+        if (request.Headers.TryGetValue("X-Tenant-Id", out var tenantHeader))
         {
             var tenantId = tenantHeader.FirstOrDefault();
             if (!string.IsNullOrWhiteSpace(tenantId))
-                requestContext.TenantId = tenantId;
-        }
-
-        // 从 Header 中获取是否忽略租户过滤（平台端跨租户查询）
-        if (context.Request.Headers.TryGetValue("X-Ignore-Tenant-Filter", out var ignoreHeader))
-        {
-            if (bool.TryParse(ignoreHeader.FirstOrDefault(), out var ignore))
-                requestContext.IgnoreTenantFilter = ignore;
+                requestContext.TenantId = tenantId.Trim();
         }
     }
 
@@ -285,8 +284,8 @@ public class AuthorizationMiddleware
         ctx.ClientType = info.ClientType;
         ctx.IsSuper = info.IsSuper;
 
-        // 如果用户信息中有租户 ID，且请求头中没有指定，则使用用户的租户
-        if (!string.IsNullOrEmpty(info.TenantId) && ctx.TenantId == "default")
+        // 使用登录上下文中的租户
+        if (!string.IsNullOrEmpty(info.TenantId))
             ctx.TenantId = info.TenantId;
     }
 }

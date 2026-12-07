@@ -15,7 +15,6 @@ namespace Art.Infra.MultiTenancy;
 public abstract class MultiTenantDbContext : DbContext
 {
     private readonly IHttpContextAccessor _httpContextAccessor;
-    private RequestContext? _cachedRequestContext;
 
     protected MultiTenantDbContext(
         DbContextOptions options,
@@ -25,10 +24,12 @@ public abstract class MultiTenantDbContext : DbContext
     }
 
     /// <summary>
-    /// 获取当前请求上下文（延迟获取，兼容连接池）
+    /// 获取当前请求上下文
+    /// 每次访问都从当前 HttpContext 解析，不能缓存到字段：DbContextPool 会把同一个实例复用给后续请求，
+    /// 缓存会导致后续请求沿用第一个请求的租户。
     /// </summary>
     private RequestContext? RequestContext =>
-        _cachedRequestContext ??= _httpContextAccessor.HttpContext?.RequestServices.GetService<RequestContext>();
+        _httpContextAccessor.HttpContext?.RequestServices.GetService<RequestContext>();
 
     /// <summary>
     /// 当前租户 ID
@@ -49,7 +50,9 @@ public abstract class MultiTenantDbContext : DbContext
         {
             if (typeof(ITenantEntity).IsAssignableFrom(entityType.ClrType))
             {
-                var method = GetType()
+                // 私有方法声明在基类上，必须从 typeof(MultiTenantDbContext) 反射；
+                // GetType() 返回派生类型（如 ArtDbContext），查不到基类的私有方法
+                var method = typeof(MultiTenantDbContext)
                     .GetMethod(nameof(ApplyTenantFilter), BindingFlags.NonPublic | BindingFlags.Instance)!
                     .MakeGenericMethod(entityType.ClrType);
                 method.Invoke(this, [modelBuilder]);

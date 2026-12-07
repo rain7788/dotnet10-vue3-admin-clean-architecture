@@ -29,6 +29,11 @@ public sealed class AuthorizationHarness
     public InMemoryAuthCache Cache { get; }
 
     /// <summary>
+    /// 每次请求附带的额外请求头
+    /// </summary>
+    public Dictionary<string, string> Headers { get; } = new();
+
+    /// <summary>
     /// 为用户签发平台端 Token，返回明文 Token
     /// </summary>
     public async Task<string> LoginAsync(SysUser user)
@@ -54,6 +59,8 @@ public sealed class AuthorizationHarness
         var httpContext = new DefaultHttpContext();
         if (token != null)
             httpContext.Request.Headers.Authorization = $"Bearer {token}";
+        foreach (var (name, value) in Headers)
+            httpContext.Request.Headers[name] = value;
         httpContext.SetEndpoint(new Endpoint(_ => Task.CompletedTask, new EndpointMetadataCollection(endpointMetadata), "test"));
 
         await using var context = _db.CreateDbContext();

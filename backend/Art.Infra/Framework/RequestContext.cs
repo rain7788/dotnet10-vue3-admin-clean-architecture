@@ -73,7 +73,7 @@ public class RequestContext
 
     /// <summary>
     /// 是否忽略租户过滤（用于平台端跨租户查询场景）
-    /// 默认 false，启用租户过滤
+    /// 默认 false，启用租户过滤；只能由服务端代码在完成权限校验后设置，不接受客户端传入
     /// </summary>
     public bool IgnoreTenantFilter { get; set; } = false;
 
