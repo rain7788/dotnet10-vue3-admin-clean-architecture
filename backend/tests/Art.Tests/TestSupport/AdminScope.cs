@@ -4,7 +4,6 @@ using Art.Domain.Entities;
 using Art.Infra.Data;
 using Art.Infra.Framework;
 using Microsoft.Extensions.Configuration;
-using RedisClient = FreeRedis.RedisClient;
 
 namespace Art.Tests.TestSupport;
 
@@ -13,13 +12,21 @@ namespace Art.Tests.TestSupport;
 /// </summary>
 public sealed class AdminScope : IDisposable
 {
-    private static readonly RedisClient UnusedRedis = new("127.0.0.1:1");
+    /// <summary>
+    /// 匿名请求作用域（如登录）
+    /// </summary>
+    public AdminScope(TestDatabase db, InMemoryAuthCache? cache = null, IDictionary<string, string?>? settings = null, string requestIp = "203.0.113.10")
+        : this(db, new SysUser { Id = 0, Username = string.Empty }, cache, settings)
+    {
+        User.Id = 0;
+        User.RequestIp = requestIp;
+    }
 
     public AdminScope(TestDatabase db, SysUser actor, InMemoryAuthCache? cache = null, IDictionary<string, string?>? settings = null)
     {
         Context = db.CreateDbContext();
         Cache = cache ?? new InMemoryAuthCache();
-        User = new RequestContext { Id = actor.Id, Name = actor.Username, IsSuper = actor.IsSuper };
+        User = new RequestContext { Id = actor.Id, Name = actor.Username, IsSuper = actor.IsSuper, RequestIp = "203.0.113.10" };
         Permission = new PermissionChecker(Context, User);
         Configuration = new ConfigurationBuilder().AddInMemoryCollection(settings ?? new Dictionary<string, string?>()).Build();
     }
@@ -31,7 +38,7 @@ public sealed class AdminScope : IDisposable
     public IConfiguration Configuration { get; }
 
     public TokenService Tokens => new(Context, Cache);
-    public SysUserService Users => new(Context, User, Tokens, UnusedRedis, Permission, Configuration);
+    public SysUserService Users => new(Context, User, Tokens, Cache, Permission, Configuration);
     public SysRoleService Roles => new(Context, User, Permission);
     public SysMenuService Menus => new(Context, User, Permission);
 

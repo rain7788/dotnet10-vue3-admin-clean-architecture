@@ -8,8 +8,8 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Art.Infra.Cache;
 
 /// <summary>
-/// 认证状态缓存：Token 对应的用户信息
-/// 鉴权中间件和会话撤销共用同一份 Key 规则，业务代码不直接拼接这些 Key
+/// 认证状态缓存：Token 对应的用户信息、登录失败计数
+/// 鉴权中间件、会话撤销和登录共用同一份 Key 规则，业务代码不直接拼接这些 Key
 /// </summary>
 public interface IAuthCache
 {
@@ -27,6 +27,21 @@ public interface IAuthCache
     /// 删除 Token 对应的用户信息
     /// </summary>
     void RemoveUsers(IEnumerable<string> tokenHashes);
+
+    /// <summary>
+    /// 获取登录失败次数
+    /// </summary>
+    long GetLoginFailures(string identifier);
+
+    /// <summary>
+    /// 登录失败次数加一并返回最新值；计数窗口从第一次失败开始计算
+    /// </summary>
+    long IncrementLoginFailures(string identifier, TimeSpan window);
+
+    /// <summary>
+    /// 清除登录失败次数
+    /// </summary>
+    void ResetLoginFailures(string identifier);
 }
 
 /// <summary>
@@ -62,6 +77,26 @@ public class RedisAuthCache : IAuthCache
         var keys = tokenHashes.Distinct().Select(CacheKeys.UserToken).ToArray();
         if (keys.Length > 0)
             _redis.Del(keys);
+    }
+
+    public long GetLoginFailures(string identifier)
+    {
+        var value = _redis.Get<string>(CacheKeys.LoginFailCount(identifier));
+        return long.TryParse(value, out var count) ? count : 0;
+    }
+
+    public long IncrementLoginFailures(string identifier, TimeSpan window)
+    {
+        var key = CacheKeys.LoginFailCount(identifier);
+        var count = _redis.Incr(key);
+        if (count == 1)
+            _redis.Expire(key, window);
+        return count;
+    }
+
+    public void ResetLoginFailures(string identifier)
+    {
+        _redis.Del(CacheKeys.LoginFailCount(identifier));
     }
 }
 

@@ -16,6 +16,13 @@ public sealed class TestDatabase : IDbContextFactory<ArtDbContext>, IDisposable
     private readonly SqliteConnection _connection;
     private readonly DbContextOptions<ArtDbContext> _options;
 
+    /// <summary>
+    /// 默认密码的哈希只计算一次，避免 PBKDF2 拖慢测试
+    /// </summary>
+    public const string DefaultPassword = "old-password";
+
+    private static readonly Lazy<string> DefaultPasswordHash = new(() => Art.Core.Shared.PasswordHelper.ComputeHash(DefaultPassword));
+
     static TestDatabase()
     {
         // 实体构造时生成雪花 ID，测试进程使用固定 WorkerId
@@ -38,13 +45,13 @@ public sealed class TestDatabase : IDbContextFactory<ArtDbContext>, IDisposable
 
     public void Dispose() => _connection.Dispose();
 
-    public SysUser AddUser(string username, bool isSuper = false, ActiveStatus status = ActiveStatus.正常, string password = "old-password")
+    public SysUser AddUser(string username, bool isSuper = false, ActiveStatus status = ActiveStatus.正常, string? passwordHash = null)
     {
         using var context = CreateDbContext();
         var user = new SysUser
         {
             Username = username,
-            Password = Art.Core.Shared.PasswordHelper.ComputeHash(password),
+            Password = passwordHash ?? DefaultPasswordHash.Value,
             IsSuper = isSuper,
             Status = status
         };

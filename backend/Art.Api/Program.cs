@@ -18,7 +18,6 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 using Art.Infra.Cache;
 using SwaggerSloop;
 using Art.Infra.Extensions;
-using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -84,12 +83,8 @@ else
 
 services.AddMemoryCache();
 
-services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
-    options.KnownIPNetworks.Clear();
-    options.KnownProxies.Clear();
-});
+// 代理转发头：只信任 Settings:TrustedProxyNetworks 中的网段（默认本机和私有网段）
+services.AddTrustedForwardedHeaders(configuration);
 
 // JSON 宽容配置
 services.ConfigureHttpJsonOptions(JsonConfiguration.ConfigureJsonOptions);
@@ -176,16 +171,22 @@ app.UseMiddleware<RequestResponseLoggingMiddleware>();
 app.UseMiddleware<AuthorizationMiddleware>();
 app.UseMiddleware<DemoModeMiddleware>();
 
-// Swagger（任何环境）
-app.UseSwagger();
-app.UseSwaggerSloop(options =>
+// Swagger：开发环境、演示模式或显式开启 Settings:EnableSwagger 时提供，正式生产默认关闭
+var enableSwagger = app.Environment.IsDevelopment()
+                    || configuration.GetValue<bool>("Settings:DemoMode")
+                    || configuration.GetValue<bool>("Settings:EnableSwagger");
+if (enableSwagger)
 {
-    options.DocumentTitle = "Art API";
-    options.DefaultTheme = SwaggerSloopTheme.Auto;
-    options.SwaggerEndpoint($"/swagger/{ApiGroups.Admin}/swagger.json", "管理端");
-    options.SwaggerEndpoint($"/swagger/{ApiGroups.App}/swagger.json", "应用端");
-    options.SwaggerEndpoint($"/swagger/{ApiGroups.Common}/swagger.json", "公共端");
-});
+    app.UseSwagger();
+    app.UseSwaggerSloop(options =>
+    {
+        options.DocumentTitle = "Art API";
+        options.DefaultTheme = SwaggerSloopTheme.Auto;
+        options.SwaggerEndpoint($"/swagger/{ApiGroups.Admin}/swagger.json", "管理端");
+        options.SwaggerEndpoint($"/swagger/{ApiGroups.App}/swagger.json", "应用端");
+        options.SwaggerEndpoint($"/swagger/{ApiGroups.Common}/swagger.json", "公共端");
+    });
+}
 
 // ========== 路由配置 ==========
 app.ConfigureApiGroups();

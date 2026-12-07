@@ -1,12 +1,13 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using RedisClient = FreeRedis.RedisClient;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Art.Core.Shared;
 using Art.Domain.Constants;
 using Art.Domain.Entities;
 using Art.Domain.Enums;
 using Art.Domain.Exceptions;
+using Art.Infra.Cache;
 using Art.Infra.Data;
 using Art.Infra.Framework;
 
@@ -21,28 +22,43 @@ public class SysUserService
     private readonly ArtDbContext _context;
     private readonly RequestContext _user;
     private readonly TokenService _tokenService;
-    private readonly RedisClient _cache;
+    private readonly IAuthCache _authCache;
     private readonly PermissionChecker _permission;
     private readonly bool _isDemoMode;
+
+    /// <summary>
+    /// 同一用户名 + IP 在计数窗口内允许的最大失败次数
+    /// </summary>
+    public const int MaxLoginFailures = 10;
+
+    /// <summary>
+    /// 登录失败计数窗口
+    /// </summary>
+    public static readonly TimeSpan LoginFailureWindow = TimeSpan.FromHours(24);
+
+    private const string InvalidCredentialsMessage = "用户名或密码错误";
 
     public SysUserService(
         ArtDbContext context,
         RequestContext user,
         TokenService tokenService,
-        RedisClient cache,
+        IAuthCache authCache,
         PermissionChecker permission,
         IConfiguration configuration)
     {
         _context = context;
         _user = user;
         _tokenService = tokenService;
-        _cache = cache;
+        _authCache = authCache;
         _permission = permission;
         _isDemoMode = configuration.GetValue<bool>("Settings:DemoMode");
     }
 
     /// <summary>
     /// 用户登录
+    /// - 失败次数按“用户名 + IP”计数，避免他人通过输错密码锁定任意账号
+    /// - 用户不存在和密码错误返回相同提示，并对齐验证耗时
+    /// - 历史密码哈希在登录成功后自动升级
     /// </summary>
     public async Task<LoginResponse> LoginAsync(LoginRequest request)
     {
@@ -51,44 +67,44 @@ public class SysUserService
         if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(request.Password))
             throw new BadRequestException("用户名和密码不能为空");
 
-        // 检查登录失败次数（Demo 模式下跳过，避免演示账号被锁定）
-        var failKey = CacheKeys.LoginFailCount($"{username}:{DateTime.Now:yyyyMMdd}");
-        var failCount = 0;
-        const int maxFailCount = 10;
+        // Demo 模式下跳过失败计数，避免演示账号被锁定
+        var failureKey = $"{username.ToLowerInvariant()}:{_user.RequestIp ?? "unknown"}";
+        if (!_isDemoMode && _authCache.GetLoginFailures(failureKey) >= MaxLoginFailures)
+            throw new BadRequestException("密码错误次数过多，请稍后再试");
 
-        if (!_isDemoMode)
-        {
-            var failCountStr = _cache.Get<string>(failKey);
-            failCount = string.IsNullOrEmpty(failCountStr) ? 0 : int.Parse(failCountStr);
-
-            if (failCount >= maxFailCount)
-                throw new BadRequestException("今日密码错误次数过多，禁止登录");
-        }
-
-        // 查询用户
         var user = await _context.SysUser
             .FirstOrDefaultAsync(x => x.Username == username);
 
+        PasswordVerificationResult verification;
         if (user == null)
-            throw new BadRequestException("用户不存在");
+        {
+            PasswordHelper.VerifyDummy(request.Password);
+            verification = PasswordVerificationResult.Failed;
+        }
+        else
+        {
+            verification = PasswordHelper.Verify(request.Password, user.Password);
+        }
 
+        if (user == null || verification == PasswordVerificationResult.Failed)
+        {
+            if (_isDemoMode)
+                throw new BadRequestException(InvalidCredentialsMessage);
+
+            var failures = _authCache.IncrementLoginFailures(failureKey, LoginFailureWindow);
+            var remaining = Math.Max(0, MaxLoginFailures - failures);
+            throw new BadRequestException($"{InvalidCredentialsMessage}，剩余尝试次数：{remaining}");
+        }
+
+        // 密码正确后才提示禁用状态，避免泄露账号状态
         if (user.Status != ActiveStatus.正常)
             throw new BadRequestException("用户已被禁用");
 
-        // 验证密码（密码使用 SHA256 + Base64 加密存储）
-        if (!PasswordHelper.Verify(request.Password, user.Password))
-        {
-            if (!_isDemoMode)
-            {
-                // 记录失败次数
-                failCount++;
-                _cache.Set(failKey, failCount.ToString(), (int)TimeSpan.FromDays(1).TotalSeconds);
-            }
+        if (!_isDemoMode)
+            _authCache.ResetLoginFailures(failureKey);
 
-            throw new BadRequestException(_isDemoMode
-                ? "密码错误"
-                : $"密码错误，今日剩余失败次数：{maxFailCount - failCount}");
-        }
+        if (verification == PasswordVerificationResult.SuccessRehashNeeded)
+            user.Password = PasswordHelper.ComputeHash(request.Password);
 
         // 创建 Token
         var tokenInfo = await _tokenService.CreateTokenAsync(user.Id, TokenType.平台端, ClientType.未知);
@@ -172,9 +188,10 @@ public class SysUserService
         if (user == null)
             throw new NotFoundException("用户不存在");
 
-        if (!PasswordHelper.Verify(request.OldPassword, user.Password))
+        if (PasswordHelper.Verify(request.OldPassword, user.Password) == PasswordVerificationResult.Failed)
             throw new BadRequestException("旧密码错误");
 
+        PasswordHelper.EnsureValid(request.NewPassword);
         user.Password = PasswordHelper.ComputeHash(request.NewPassword);
 
         // 修改密码后其他设备的会话全部失效，保留当前会话
@@ -301,12 +318,17 @@ public class SysUserService
             if (string.IsNullOrWhiteSpace(request.Password))
                 throw new BadRequestException("密码不能为空");
 
+            PasswordHelper.EnsureValid(request.Password);
+
             if (await _context.SysUser.AnyAsync(x => x.Username == request.Username))
                 throw new BadRequestException("用户名已存在");
 
             user = new SysUser();
             _context.Add(user);
         }
+
+        if (request.Id.HasValue && !string.IsNullOrWhiteSpace(request.Password))
+            PasswordHelper.EnsureValid(request.Password);
 
         // 重置密码或禁用用户后，该用户已有会话全部失效
         var revokeSessions = request.Id.HasValue &&

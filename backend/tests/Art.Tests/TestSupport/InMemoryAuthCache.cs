@@ -9,6 +9,7 @@ namespace Art.Tests.TestSupport;
 public sealed class InMemoryAuthCache : IAuthCache
 {
     private readonly ConcurrentDictionary<string, (CachedUserInfo Info, DateTime ExpiresAt)> _users = new();
+    private readonly ConcurrentDictionary<string, long> _loginFailures = new();
 
     public IReadOnlyCollection<string> CachedTokenHashes => _users.Keys.ToArray();
 
@@ -37,4 +38,10 @@ public sealed class InMemoryAuthCache : IAuthCache
         foreach (var tokenHash in tokenHashes)
             _users.TryRemove(tokenHash, out _);
     }
+
+    public long GetLoginFailures(string identifier) => _loginFailures.GetValueOrDefault(identifier);
+
+    public long IncrementLoginFailures(string identifier, TimeSpan window) => _loginFailures.AddOrUpdate(identifier, 1, (_, count) => count + 1);
+
+    public void ResetLoginFailures(string identifier) => _loginFailures.TryRemove(identifier, out _);
 }
