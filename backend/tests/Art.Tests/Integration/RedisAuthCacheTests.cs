@@ -49,7 +49,7 @@ public class RedisAuthCacheTests
         using var redis = CreateRedis();
         var cache = new RedisAuthCache(redis);
         var hash = $"it-{Guid.NewGuid():N}";
-        cache.SetUser(hash, new CachedUserInfo { UserId = 1, TokenType = TokenType.平台端, ExpiresAt = DateTime.Now.AddHours(1) }, TimeSpan.FromMinutes(5));
+        Assert.True(cache.TrySetUser(hash, new CachedUserInfo { UserId = 1, TokenType = TokenType.平台端, ExpiresAt = DateTime.Now.AddHours(1) }, TimeSpan.FromMinutes(5)));
 
         cache.RevokeUsers([hash, hash]);
 
@@ -59,10 +59,29 @@ public class RedisAuthCacheTests
     }
 
     [IntegrationFact(IntegrationDependency.Redis)]
-    public async Task SessionRevokedWhileMiddlewareLoadsUser_IsNotCached()
+    public void TrySetUser_WritesWithTtl_AndRefusesRevokedToken()
     {
         using var redis = CreateRedis();
         var cache = new RedisAuthCache(redis);
+        var info = new CachedUserInfo { UserId = 1, TokenType = TokenType.平台端, ExpiresAt = DateTime.Now.AddHours(1) };
+        var active = $"it-{Guid.NewGuid():N}";
+        var revoked = $"it-{Guid.NewGuid():N}";
+
+        Assert.True(cache.TrySetUser(active, info, TimeSpan.FromMinutes(5)));
+        Assert.Equal(1, cache.GetUser(active)?.UserId);
+        Assert.InRange(redis.Ttl(CacheKeys.UserToken(active)), 1, 300);
+
+        cache.RevokeUsers([revoked]);
+        Assert.False(cache.TrySetUser(revoked, info, TimeSpan.FromMinutes(5)));
+        Assert.False(redis.Exists(CacheKeys.UserToken(revoked)));
+    }
+
+    [IntegrationFact(IntegrationDependency.Redis)]
+    public async Task SessionRevokedWhileMiddlewareLoadsUser_IsNotCached()
+    {
+        using var redis = CreateRedis();
+        var redisCache = new RedisAuthCache(redis);
+        var cache = new ConcurrentReaderProbe(redisCache);
         using var db = new TestDatabase();
         var harness = new AuthorizationHarness(db, cache);
         var token = await harness.LoginAsync(db.AddUser("user"));
@@ -77,6 +96,7 @@ public class RedisAuthCacheTests
         await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
         Assert.True(revokeMidRequest.Fired);
         Assert.Null(cache.GetUser(TokenHelper.Hash(token)));
+        Assert.Empty(cache.ServedRevoked);
 
         harness.Interceptors.Clear();
         await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));

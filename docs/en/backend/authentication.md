@@ -64,7 +64,7 @@ public async Task Invoke(HttpContext context, ArtDbContext dbContext, RequestCon
 
 The Redis cache TTL never exceeds the token's remaining lifetime (10 minutes at most in production), and cached sessions are also checked against their expiry time.
 
-Revoking a session first writes a 10-minute revocation marker and then deletes the cache entry. After the middleware loads a session from the database and caches it, it checks the marker again, so a session revoked during that lookup is not written back to the cache.
+Revoking a session first writes a 10-minute revocation marker and then deletes the cache entry. When the middleware loads a session from the database, a Redis script checks the marker and writes the cache entry in one atomic step. If the marker exists, nothing is written and the request is rejected, so a session revoked during the lookup is never written back to the cache or served to a concurrent request.
 
 When all of a user's sessions are revoked (for example after a password change), the tokens are first invalidated in the database and then the ones actually invalidated are read back and marked as revoked. A token that another device refreshed during the password change is therefore revoked immediately too and does not linger in the cache.
 

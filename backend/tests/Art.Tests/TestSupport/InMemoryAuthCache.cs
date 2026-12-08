@@ -28,10 +28,18 @@ public sealed class InMemoryAuthCache : IAuthCache
         return null;
     }
 
-    public void SetUser(string tokenHash, CachedUserInfo userInfo, TimeSpan ttl)
+    public bool TrySetUser(string tokenHash, CachedUserInfo userInfo, TimeSpan ttl)
     {
-        if (ttl > TimeSpan.Zero)
-            _users[tokenHash] = (userInfo, DateTime.UtcNow.Add(ttl));
+        // 与 Redis 脚本一致：检查撤销标记和写入在一次操作内完成
+        lock (_revoked)
+        {
+            if (IsRevoked(tokenHash))
+                return false;
+
+            if (ttl > TimeSpan.Zero)
+                _users[tokenHash] = (userInfo, DateTime.UtcNow.Add(ttl));
+            return true;
+        }
     }
 
     public void RemoveUsers(IEnumerable<string> tokenHashes)
@@ -42,10 +50,13 @@ public sealed class InMemoryAuthCache : IAuthCache
 
     public void RevokeUsers(IEnumerable<string> tokenHashes)
     {
-        foreach (var tokenHash in tokenHashes)
+        lock (_revoked)
         {
-            _revoked[tokenHash] = DateTime.UtcNow.Add(IAuthCache.MaxUserTtl);
-            _users.TryRemove(tokenHash, out _);
+            foreach (var tokenHash in tokenHashes)
+            {
+                _revoked[tokenHash] = DateTime.UtcNow.Add(IAuthCache.MaxUserTtl);
+                _users.TryRemove(tokenHash, out _);
+            }
         }
     }
 

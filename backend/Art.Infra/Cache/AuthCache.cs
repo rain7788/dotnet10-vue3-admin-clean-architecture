@@ -24,9 +24,10 @@ public interface IAuthCache
     CachedUserInfo? GetUser(string tokenHash);
 
     /// <summary>
-    /// 写入 Token 对应的用户信息
+    /// 写入 Token 对应的用户信息；Token 已有撤销标记时不写入并返回 false。
+    /// 检查标记与写入原子完成，撤销之后不会再把撤销前查到的会话写回缓存。
     /// </summary>
-    void SetUser(string tokenHash, CachedUserInfo userInfo, TimeSpan ttl);
+    bool TrySetUser(string tokenHash, CachedUserInfo userInfo, TimeSpan ttl);
 
     /// <summary>
     /// 删除 Token 对应的用户信息
@@ -35,7 +36,7 @@ public interface IAuthCache
 
     /// <summary>
     /// 撤销 Token：先写入撤销标记（保留 <see cref="MaxUserTtl"/>），再删除缓存的用户信息。
-    /// 鉴权中间件回填缓存后会检查撤销标记，防止撤销前查到的会话被重新写回缓存。
+    /// 之后 <see cref="TrySetUser"/> 不会再写入这些 Token。
     /// </summary>
     void RevokeUsers(IEnumerable<string> tokenHashes);
 
@@ -79,13 +80,29 @@ public class RedisAuthCache : IAuthCache
         return string.IsNullOrEmpty(cached) ? null : JsonSerializer.Deserialize<CachedUserInfo>(cached);
     }
 
-    public void SetUser(string tokenHash, CachedUserInfo userInfo, TimeSpan ttl)
+    /// <summary>
+    /// 没有撤销标记时才写入用户信息（单节点 Redis，两个 Key 在同一个库）
+    /// </summary>
+    private const string SetUserUnlessRevokedScript = """
+        if redis.call('EXISTS', KEYS[2]) == 1 then
+            return 0
+        end
+        redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+        return 1
+        """;
+
+    public bool TrySetUser(string tokenHash, CachedUserInfo userInfo, TimeSpan ttl)
     {
         var seconds = (int)Math.Ceiling(ttl.TotalSeconds);
         if (seconds <= 0)
-            return;
+            return !IsRevoked(tokenHash);
 
-        _redis.Set(CacheKeys.UserToken(tokenHash), JsonSerializer.Serialize(userInfo), seconds);
+        var written = _redis.Eval(
+            SetUserUnlessRevokedScript,
+            [CacheKeys.UserToken(tokenHash), CacheKeys.RevokedToken(tokenHash)],
+            JsonSerializer.Serialize(userInfo),
+            seconds);
+        return Convert.ToInt64(written) == 1;
     }
 
     public void RemoveUsers(IEnumerable<string> tokenHashes)

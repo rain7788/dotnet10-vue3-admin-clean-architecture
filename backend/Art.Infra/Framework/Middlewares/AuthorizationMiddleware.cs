@@ -234,15 +234,11 @@ public class AuthorizationMiddleware
         {
             // 缓存有效期不超过令牌剩余有效期
             var remaining = tokenInfo.ExpirationTime - DateTime.Now;
-            cache.SetUser(tokenHash, userInfo, remaining < cacheExpire ? remaining : cacheExpire);
 
-            // 查询期间会话可能刚被撤销：撤销先写标记再删缓存，写入缓存后再检查一次标记，
-            // 避免把撤销前查到的会话重新写回缓存
-            if (cache.IsRevoked(tokenHash))
-            {
-                cache.RemoveUsers([tokenHash]);
+            // 查询期间会话可能刚被撤销：撤销先写标记再删缓存，这里检查标记与写入原子完成，
+            // 撤销前查到的会话不会被写回缓存，也不会被并发请求读到
+            if (!cache.TrySetUser(tokenHash, userInfo, remaining < cacheExpire ? remaining : cacheExpire))
                 return null;
-            }
 
             // 异步更新最近活跃时间（不阻塞主流程，使用独立的 DbContext）
             _ = UpdateLastActiveTimeAsync(tokenInfo.Type, tokenInfo.UserId);

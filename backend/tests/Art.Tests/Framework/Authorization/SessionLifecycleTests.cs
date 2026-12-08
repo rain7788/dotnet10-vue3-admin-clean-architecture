@@ -105,7 +105,7 @@ public class SessionLifecycleTests
         using var db = new TestDatabase();
         var harness = new AuthorizationHarness(db);
         var token = await harness.LoginAsync(db.AddUser("user"));
-        harness.Cache.SetUser(TokenHelper.Hash(token), new CachedUserInfo
+        harness.Cache.TrySetUser(TokenHelper.Hash(token), new CachedUserInfo
         {
             UserId = 1,
             TokenType = TokenType.平台端,
@@ -163,7 +163,9 @@ public class SessionLifecycleTests
     public async Task SessionRevokedWhileMiddlewareLoadsUser_IsNotWrittenBackToCache()
     {
         using var db = new TestDatabase();
-        var harness = new AuthorizationHarness(db);
+        var memory = new InMemoryAuthCache();
+        var probe = new ConcurrentReaderProbe(memory);
+        var harness = new AuthorizationHarness(db, probe);
         var user = db.AddUser("user");
         var token = await harness.LoginAsync(user);
 
@@ -171,13 +173,15 @@ public class SessionLifecycleTests
         var revokeMidRequest = new OnceBeforeQuery("sys_user", async () =>
         {
             await using var context = db.CreateDbContext();
-            await new Art.Core.Shared.TokenService(context, harness.Cache).RevokeSessionAsync(token);
+            await new Art.Core.Shared.TokenService(context, probe).RevokeSessionAsync(token);
         });
         harness.Interceptors.Add(revokeMidRequest);
 
         await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
         Assert.True(revokeMidRequest.Fired);
-        Assert.Empty(harness.Cache.CachedTokenHashes);
+        Assert.Empty(memory.CachedTokenHashes);
+        // 回填过程中的任何时刻，并发请求都不能从缓存读到已撤销的会话
+        Assert.Empty(probe.ServedRevoked);
 
         harness.Interceptors.Clear();
         await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
