@@ -7,7 +7,7 @@ namespace Art.Infra.Framework.Middlewares;
 /// <summary>
 /// 演示模式中间件
 /// 开启后拦截所有写操作（POST/PUT/PATCH/DELETE），仅允许查询和登录
-/// 关闭方式：appsettings.json 中设置 Settings:DemoMode 为 false 或删除该配置项
+/// 默认关闭；演示站通过 Settings:DemoMode=true（或环境变量 Settings__DemoMode=true）显式开启
 /// </summary>
 public class DemoModeMiddleware
 {

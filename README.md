@@ -33,19 +33,17 @@ art-design-pro 前端， NET 10 + **Minimal API** 后端，采用清洁架构设
 
 项目内置了演示模式开关，适用于部署公开 Demo 站点。开启后，用户可以正常浏览和登录，但所有写操作会返回 `403 演示环境，不允许修改数据` 提示。
 
-**开启/关闭方式**：修改 `backend/Art.Api/appsettings.json`：
+演示模式**默认关闭**。部署演示站时通过环境变量显式开启：`Settings__DemoMode=true`（`deploy/apps/20-art-api.yaml` 即如此），也可以在对应环境的 `appsettings.{Environment}.json` 中设置：
 
 ```json
 {
   "Settings": {
-    "DemoMode": true   // true 开启演示模式，false 或删除此项则关闭
+    "DemoMode": true
   }
 }
 ```
 
 > 💡 **完全删除演示模式**：如果不需要演示模式功能，可以删除 `backend/Art.Infra/Framework/Middlewares/DemoModeMiddleware.cs` 文件，并在 `backend/Art.Api/Program.cs` 中删除 `app.UseMiddleware<DemoModeMiddleware>();` 这一行。
-
-也可通过环境变量覆盖：`Settings__DemoMode=true`
 
 ## 📁 项目结构
 

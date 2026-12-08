@@ -84,7 +84,13 @@ The Swagger UI in this project is powered by **SwaggerSloop**, an open-source Sw
 
 The project has a built-in demo mode switch for deploying public demo sites. When enabled, users can browse and log in normally, but all write operations return a `403 Demo environment, data modification not allowed` response.
 
-**Enable/disable** in `backend/Art.Api/appsettings.json`:
+Demo mode is **off by default**, so production needs no configuration. Turn it on explicitly when deploying a demo site, preferably with an environment variable (as `deploy/apps/20-art-api.yaml` in this repository does):
+
+```bash
+Settings__DemoMode=true
+```
+
+You can also set it in the matching `appsettings.{Environment}.json`:
 
 ```json
 {
@@ -93,8 +99,6 @@ The project has a built-in demo mode switch for deploying public demo sites. Whe
   }
 }
 ```
-
-Or via environment variable: `Settings__DemoMode=true`
 
 > 💡 **Remove demo mode entirely**: Delete `DemoModeMiddleware.cs` and remove `app.UseMiddleware<DemoModeMiddleware>();` from `Program.cs`.
 

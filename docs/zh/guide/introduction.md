@@ -84,7 +84,13 @@ Art Admin 是一个 **AI 友好的全栈后台管理框架**，基于 **.NET 10 
 
 项目内置了演示模式开关，适用于部署公开 Demo 站点。开启后，用户可以正常浏览和登录，但所有写操作会返回 `403 演示环境，不允许修改数据` 提示。
 
-**开启/关闭方式**：修改 `backend/Art.Api/appsettings.json`：
+演示模式**默认关闭**，正式环境无需任何配置。部署演示站时显式开启，推荐使用环境变量（仓库中的 `deploy/apps/20-art-api.yaml` 即如此）：
+
+```bash
+Settings__DemoMode=true
+```
+
+也可以在对应环境的 `appsettings.{Environment}.json` 中设置：
 
 ```json
 {
@@ -93,8 +99,6 @@ Art Admin 是一个 **AI 友好的全栈后台管理框架**，基于 **.NET 10 
   }
 }
 ```
-
-也可通过环境变量覆盖：`Settings__DemoMode=true`
 
 > 💡 **完全删除演示模式**：如果不需要此功能，删除 `DemoModeMiddleware.cs` 并在 `Program.cs` 中移除 `app.UseMiddleware<DemoModeMiddleware>();` 即可。
 

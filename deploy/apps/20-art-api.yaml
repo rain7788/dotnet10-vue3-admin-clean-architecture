@@ -39,6 +39,9 @@ spec:
           env:
             - name: ASPNETCORE_ENVIRONMENT
               value: Production
+            # 公开演示站：显式开启演示模式（写操作一律返回 403）；代码默认关闭
+            - name: Settings__DemoMode
+              value: "true"
             - name: ConnectionStrings__DefaultConnection
               valueFrom:
                 secretKeyRef:
