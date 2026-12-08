@@ -9,6 +9,11 @@ export default defineConfig({
 
     head: [
         ['link', { rel: 'icon', type: 'image/svg+xml', href: '/logo.svg' }],
+        ['meta', { name: 'theme-color', content: '#090b10' }],
+        ['meta', { property: 'og:type', content: 'website' }],
+        ['meta', { property: 'og:title', content: 'Art Admin — AI 友好的全栈后台框架' }],
+        ['meta', { property: 'og:description', content: '基于 .NET 10 Minimal API + Vue 3 + Element Plus，清洁架构、开箱即用、为 AI 协作开发而设计' }],
+        ['meta', { property: 'og:image', content: 'https://aftbay.com/images/hero-og.jpg' }],
     ],
 
     // 多语言
@@ -210,6 +215,33 @@ export default defineConfig({
         ],
         search: {
             provider: 'local',
+            options: {
+                locales: {
+                    zh: {
+                        translations: {
+                            button: {
+                                buttonText: '搜索文档',
+                                buttonAriaLabel: '搜索文档',
+                            },
+                            modal: {
+                                displayDetails: '显示详细列表',
+                                resetButtonTitle: '重置搜索',
+                                backButtonTitle: '关闭搜索',
+                                noResultsText: '没有找到相关结果',
+                                footer: {
+                                    selectText: '选择',
+                                    selectKeyAriaLabel: '回车',
+                                    navigateText: '切换',
+                                    navigateUpKeyAriaLabel: '上箭头',
+                                    navigateDownKeyAriaLabel: '下箭头',
+                                    closeText: '关闭',
+                                    closeKeyAriaLabel: 'esc',
+                                },
+                            },
+                        },
+                    },
+                },
+            },
         },
     },
 })

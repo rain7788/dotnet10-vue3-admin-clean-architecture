@@ -1,53 +1,152 @@
-/* Art Admin Docs - Custom Theme */
+/* Art Admin — Flagship Design System & Theme Overrides */
 
 :root {
-  --vp-c-brand-1: #6366f1;
-  --vp-c-brand-2: #818cf8;
-  --vp-c-brand-3: #4f46e5;
-  --vp-c-brand-soft: rgba(99, 102, 241, 0.14);
+  --vp-font-family-base: 'SF Pro Display', 'PingFang SC', 'Hiragino Sans GB', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', Roboto, sans-serif;
+  --vp-font-family-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Brand — Precision Cobalt & Cyan */
+  --vp-c-brand-1: #2563eb;
+  --vp-c-brand-2: #3b82f6;
+  --vp-c-brand-3: #1d4ed8;
+  --vp-c-brand-soft: rgba(37, 99, 235, 0.1);
+
+  --vp-c-bg: #ffffff;
+  --vp-c-bg-alt: #f8fafc;
+  --vp-c-bg-soft: #f1f5f9;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-divider: rgba(15, 23, 42, 0.08);
+  --vp-c-border: rgba(15, 23, 42, 0.12);
 
   --vp-button-brand-border: transparent;
-  --vp-button-brand-text: #fff;
-  --vp-button-brand-bg: var(--vp-c-brand-1);
+  --vp-button-brand-text: #ffffff;
+  --vp-button-brand-bg: #2563eb;
   --vp-button-brand-hover-border: transparent;
-  --vp-button-brand-hover-text: #fff;
-  --vp-button-brand-hover-bg: var(--vp-c-brand-2);
+  --vp-button-brand-hover-text: #ffffff;
+  --vp-button-brand-hover-bg: #1d4ed8;
   --vp-button-brand-active-border: transparent;
-  --vp-button-brand-active-text: #fff;
-  --vp-button-brand-active-bg: var(--vp-c-brand-3);
+  --vp-button-brand-active-text: #ffffff;
+  --vp-button-brand-active-bg: #1e40af;
 
-  --vp-home-hero-name-color: transparent;
-  --vp-home-hero-name-background: linear-gradient(135deg, #6366f1 0%, #a855f7 50%, #ec4899 100%);
-  --vp-home-hero-image-background-image: linear-gradient(135deg, #6366f140 0%, #a855f740 50%, #ec489940 100%);
-  --vp-home-hero-image-filter: blur(44px);
+  /* Custom Landing Surface Tokens (Light) */
+  --art-bg: #ffffff;
+  --art-bg-subtle: #f8fafc;
+  --art-surface: rgba(255, 255, 255, 0.86);
+  --art-surface-solid: #ffffff;
+  --art-surface-muted: #f1f5f9;
+  --art-border: rgba(15, 23, 42, 0.08);
+  --art-border-strong: rgba(15, 23, 42, 0.15);
+  --art-text-1: #0f172a;
+  --art-text-2: #475569;
+  --art-text-3: #64748b;
+  --art-accent: #2563eb;
+  --art-accent-2: #06b6d4;
+  --art-accent-soft: rgba(37, 99, 235, 0.09);
+  --art-accent-border: rgba(37, 99, 235, 0.22);
+  --art-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 16px rgba(15, 23, 42, 0.04);
+  --art-shadow-md: 0 8px 30px rgba(15, 23, 42, 0.07), 0 2px 8px rgba(15, 23, 42, 0.04);
+  --art-shadow-lg: 0 24px 64px rgba(15, 23, 42, 0.12), 0 4px 16px rgba(15, 23, 42, 0.05);
+  --art-grid-line: rgba(15, 23, 42, 0.045);
 }
 
 .dark {
-  --vp-c-brand-1: #818cf8;
-  --vp-c-brand-2: #a5b4fc;
-  --vp-c-brand-3: #6366f1;
-  --vp-c-brand-soft: rgba(129, 140, 248, 0.14);
-  --vp-home-hero-image-background-image: linear-gradient(135deg, #6366f130 0%, #a855f730 50%, #ec489930 100%);
+  --vp-c-brand-1: #60a5fa;
+  --vp-c-brand-2: #38bdf8;
+  --vp-c-brand-3: #3b82f6;
+  --vp-c-brand-soft: rgba(56, 189, 248, 0.14);
+
+  --vp-c-bg: #090b10;
+  --vp-c-bg-alt: #0d1017;
+  --vp-c-bg-soft: #111622;
+  --vp-c-bg-elv: #131926;
+  --vp-c-divider: rgba(255, 255, 255, 0.08);
+  --vp-c-border: rgba(255, 255, 255, 0.11);
+
+  --vp-button-brand-bg: #2563eb;
+  --vp-button-brand-hover-bg: #3b82f6;
+  --vp-button-brand-active-bg: #1d4ed8;
+
+  /* Custom Landing Surface Tokens (Dark) */
+  --art-bg: #090b10;
+  --art-bg-subtle: #0d1017;
+  --art-surface: rgba(17, 22, 34, 0.72);
+  --art-surface-solid: #10141f;
+  --art-surface-muted: #151b2b;
+  --art-border: rgba(255, 255, 255, 0.08);
+  --art-border-strong: rgba(255, 255, 255, 0.16);
+  --art-text-1: #f8fafc;
+  --art-text-2: #94a3b8;
+  --art-text-3: #64748b;
+  --art-accent: #3b82f6;
+  --art-accent-2: #22d3ee;
+  --art-accent-soft: rgba(59, 130, 246, 0.14);
+  --art-accent-border: rgba(56, 189, 248, 0.28);
+  --art-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35), 0 4px 16px rgba(0, 0, 0, 0.25);
+  --art-shadow-md: 0 12px 36px rgba(0, 0, 0, 0.45), 0 2px 10px rgba(0, 0, 0, 0.28);
+  --art-shadow-lg: 0 28px 72px rgba(0, 0, 0, 0.65), 0 0 0 1px rgba(255, 255, 255, 0.06);
+  --art-grid-line: rgba(255, 255, 255, 0.038);
 }
 
-/* 首页 Hero 标题样式 */
-.VPHero .name {
-  font-size: 3rem !important;
+/* Smooth glassmorphic Navbar */
+.VPNavBar {
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
 }
 
-/* 代码块美化 */
+.VPNavBar:not(.home.top) {
+  background-color: rgba(255, 255, 255, 0.82) !important;
+  border-bottom: 1px solid var(--art-border) !important;
+}
+
+.dark .VPNavBar:not(.home.top) {
+  background-color: rgba(9, 11, 16, 0.78) !important;
+  border-bottom: 1px solid var(--art-border) !important;
+}
+
+.VPNavBar.has-sidebar .content-body,
+.VPNavBar .content-body {
+  background-color: transparent !important;
+}
+
+.VPNavBarTitle .title {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.VPNavBarTitle .logo {
+  height: 26px;
+  border-radius: 7px;
+}
+
+/* Remove harsh amber/focus ring clash on switch */
+.VPSwitch {
+  border-color: var(--art-border-strong) !important;
+}
+
+.VPSwitch:hover {
+  border-color: var(--vp-c-brand-1) !important;
+}
+
+/* Code blocks in docs */
 .vp-doc div[class*='language-'] code {
   font-size: 13.5px;
 }
 
-/* Feature 卡片过渡 */
-.VPFeature {
-  transition: transform 0.3s ease, box-shadow 0.3s ease;
+/* Footer polish */
+.VPFooter {
+  background-color: var(--art-bg) !important;
+  border-top: 1px solid var(--art-border) !important;
+  padding: 28px 24px !important;
 }
 
-.VPFeature:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.08);
+.VPFooter .message {
+  font-size: 13px;
+  color: var(--art-text-3);
+}
+
+.VPFooter .copyright {
+  font-size: 12.5px;
+  color: var(--art-text-3);
+  line-height: 1.9;
 }
 
 /* 备案信息样式 */
@@ -57,8 +156,8 @@
   font-size: 12px;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  transition: color 0.25s;
+  gap: 4px;
+  transition: color 0.2s ease;
 }
 
 .icp-link:hover {
@@ -70,5 +169,12 @@
   height: 14px;
   display: inline-block;
   vertical-align: middle;
-  margin-right: 2px;
+}
+
+/* Custom page layout full-bleed helper */
+.art-landing-page {
+  width: 100%;
+  overflow-x: clip;
+  background-color: var(--art-bg);
+  color: var(--art-text-1);
 }
