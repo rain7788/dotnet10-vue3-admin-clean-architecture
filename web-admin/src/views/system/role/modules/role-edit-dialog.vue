@@ -1,6 +1,6 @@
 <template>
   <ElDialog v-model="visible" :title="dialogType === 'add' ? '新增角色' : '编辑角色'" width="500px" align-center
-    @close="handleClose">
+    @closed="handleClosed">
     <ElForm ref="formRef" :model="form" :rules="rules" label-width="120px">
       <ElFormItem label="角色名称" prop="name">
         <ElInput v-model="form.name" placeholder="请输入角色名称" />
@@ -91,7 +91,12 @@ const form = reactive<any>({
 watch(
   () => props.modelValue,
   (newVal) => {
-    if (newVal) initForm()
+    if (newVal) {
+      initForm()
+      nextTick(() => {
+        formRef.value?.clearValidate()
+      })
+    }
   }
 )
 
@@ -123,6 +128,9 @@ const initForm = () => {
  */
 const handleClose = () => {
   visible.value = false
+}
+
+const handleClosed = () => {
   formRef.value?.resetFields()
 }
 

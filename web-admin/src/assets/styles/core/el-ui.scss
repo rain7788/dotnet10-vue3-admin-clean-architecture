@@ -80,18 +80,24 @@ html.dark .el-card {
   width: var(--el-component-custom-height) !important;
 }
 
-// 修改 el-select 高度
+// 修改 el-select 高度（保持多选有/无 Tag 单行高度严格一致，避免弹窗打开时高度抖动）
 .el-select--default {
   .el-select__wrapper {
     min-height: var(--el-component-custom-height) !important;
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+
+  .el-select__selection .el-tag {
+    height: 22px;
+    line-height: 20px;
   }
 }
 
-// 修改 el-checkbox-button 高度
+// 修改 el-checkbox-button / el-radio-button 高度，与 32px 全局控件高度对齐
 .el-checkbox-button--default .el-checkbox-button__inner,
-// 修改 el-radio-button 高度
 .el-radio-button--default .el-radio-button__inner {
-  padding: 10px 15px !important;
+  padding: 8px 15px !important;
 }
 // -------------------------------- 修改 el-size=default 组件默认高度 end --------------------------------
 
@@ -470,9 +476,12 @@ html.dark .el-card {
   margin: -3px 0 0 2px;
 }
 
-// 去除 el-dropdown 鼠标放上去出现的边框
-.el-tooltip__trigger:focus-visible {
-  outline: unset;
+// 去除 el-dropdown 及弹窗/抽屉关闭按钮残留浏览器默认粗蓝焦点框
+.el-tooltip__trigger:focus-visible,
+.el-dialog__headerbtn:focus-visible,
+.el-drawer__close-btn:focus-visible,
+.el-message-box__headerbtn:focus-visible {
+  outline: none !important;
 }
 
 // ipad 表单右侧按钮优化
@@ -491,11 +500,6 @@ html.dark .el-card {
 .dialog-fade-enter-active {
   .el-dialog:not(.is-draggable) {
     animation: dialog-open 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-
-    // 修复 el-dialog 动画后宽度不自适应问题
-    .el-select__selected-item {
-      display: inline-block;
-    }
   }
 }
 
@@ -550,13 +554,17 @@ html.dark .el-card {
     .el-select-dropdown__item {
       height: 34px !important;
       line-height: 34px !important;
+      margin-bottom: 2px;
       border-radius: 6px !important;
+
+      &:last-child {
+        margin-bottom: 0;
+      }
 
       &.is-selected {
         color: var(--art-gray-900) !important;
-        font-weight: 400 !important;
+        font-weight: 500 !important;
         background-color: var(--art-el-active-color) !important;
-        margin-bottom: 4px !important;
       }
 
       &:hover {

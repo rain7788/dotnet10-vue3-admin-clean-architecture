@@ -371,10 +371,12 @@
     (newVal) => {
       if (newVal) {
         form.menuType = props.type
+        if (props.editData) {
+          // 同步回填数据，避免打开第一帧先闪空表单和“新建”标题
+          loadFormData()
+        }
         nextTick(() => {
-          if (props.editData) {
-            loadFormData()
-          }
+          formRef.value?.ref?.clearValidate?.()
         })
       }
     }

@@ -4,7 +4,7 @@
     <ElDropdown v-if="hasAnyAuthItem">
       <ArtIconButton
         icon="ri:more-2-fill"
-        class="!size-7 !rounded-lg bg-transparent text-g-600 hover:text-g-900 hover:bg-hover-color text-[15px]"
+        class="!size-7 !rounded-lg bg-transparent text-g-600 hover:text-g-900 hover:bg-hover-color text-[15px] outline-none focus:outline-none focus-visible:outline-none"
       />
       <template #dropdown>
         <ElDropdownMenu>

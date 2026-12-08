@@ -134,13 +134,14 @@
 
   watch(
     () => [props.visible, props.type, props.userData],
-    async ([visible]) => {
+    ([visible]) => {
       if (visible) {
-        await loadRoleList()
+        // 先同步回填表单，避免等待接口返回期间字段与多选标签高度跳动
         initFormData()
         nextTick(() => {
           formRef.value?.clearValidate()
         })
+        void loadRoleList()
       }
     },
     { immediate: true }
@@ -179,6 +180,7 @@
   }
 
   onMounted(async () => {
-    statusOptions.value = await getEnumOptions('ActiveStatus')
+    const [options] = await Promise.all([getEnumOptions('ActiveStatus'), loadRoleList()])
+    statusOptions.value = options
   })
 </script>

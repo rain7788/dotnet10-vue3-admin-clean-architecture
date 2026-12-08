@@ -3,7 +3,7 @@
   <button
     type="button"
     :class="[
-      'inline-flex items-center justify-center size-7 mr-1 last:mr-0 text-[15px] c-p rounded-lg align-middle bg-transparent border-0 transition-all duration-150 active:scale-95',
+      'inline-flex items-center justify-center size-7 mr-1 last:mr-0 text-[15px] c-p rounded-lg align-middle bg-transparent border-0 outline-none focus:outline-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-theme/30 transition-all duration-150 active:scale-95',
       buttonClass
     ]"
     :style="{ backgroundColor: buttonBgColor, color: iconColor }"
@@ -67,7 +67,11 @@
     return props.iconClass || (props.type ? defaultButtons[props.type]?.class : '') || ''
   })
 
-  const handleClick = () => {
+  const handleClick = (event: MouseEvent) => {
+    // 鼠标点击触发弹窗后主动失焦，避免弹窗关闭归还焦点时残留聚焦高亮框
+    if (event.detail > 0) {
+      ;(event.currentTarget as HTMLButtonElement | null)?.blur()
+    }
     emit('click')
   }
 </script>

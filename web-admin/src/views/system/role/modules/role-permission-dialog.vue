@@ -1,5 +1,5 @@
 <template>
-  <ElDialog v-model="visible" title="菜单权限" width="520px" align-center class="el-dialog-border" @close="handleClose">
+  <ElDialog v-model="visible" title="菜单权限" width="520px" align-center class="el-dialog-border" @closed="handleClosed">
     <ElScrollbar height="70vh">
       <ElTree ref="treeRef" :data="processedMenuList" show-checkbox node-key="id" :default-expand-all="isExpandAll"
         :default-checked-keys="checkedKeys" :props="defaultProps" @check="handleTreeCheck">
@@ -119,6 +119,27 @@ const loadMenuTree = async () => {
   }
 }
 
+const syncRoleCheckedKeys = () => {
+  if (!props.roleData) return
+  const menuIds = props.roleData.menuIds || []
+  const permissionIds = props.roleData.permissionIds || []
+
+  // 等待树渲染后设置选中状态（只设置叶子节点的 key，避免父节点级联选中所有子节点）
+  nextTick(() => {
+    const tree = treeRef.value
+    if (!tree) return
+
+    const allKeys = [...menuIds, ...permissionIds]
+    const leafKeys = allKeys.filter((key) => {
+      const node = tree.getNode(key)
+      return node && (!node.childNodes || node.childNodes.length === 0)
+    })
+
+    tree.setCheckedKeys(leafKeys)
+    handleTreeCheck()
+  })
+}
+
 /**
  * 监听弹窗打开，初始化权限数据
  */
@@ -126,28 +147,12 @@ watch(
   () => props.modelValue,
   async (newVal) => {
     if (newVal) {
+      if (menuList.value.length > 0) {
+        syncRoleCheckedKeys()
+      }
       await loadMenuTree()
-      if (props.roleData) {
-        // 设置当前角色已选中的菜单和权限
-        const menuIds = props.roleData.menuIds || []
-        const permissionIds = props.roleData.permissionIds || []
-
-        // 等待树渲染后设置选中状态
-        // 重要：只设置叶子节点的 key，避免父节点级联选中所有子节点
-        nextTick(() => {
-          const tree = treeRef.value
-          if (!tree) return
-
-          // 获取所有叶子节点的 key（从 menuIds 和 permissionIds 中筛选）
-          const allKeys = [...menuIds, ...permissionIds]
-          const leafKeys = allKeys.filter((key) => {
-            const node = tree.getNode(key)
-            // 只保留叶子节点（没有子节点或子节点为空）
-            return node && (!node.childNodes || node.childNodes.length === 0)
-          })
-
-          tree.setCheckedKeys(leafKeys)
-        })
+      if (visible.value) {
+        syncRoleCheckedKeys()
       }
     }
   }
@@ -158,9 +163,16 @@ watch(
  */
 const handleClose = () => {
   visible.value = false
+}
+
+const handleClosed = () => {
   checkedKeys.value = []
   treeRef.value?.setCheckedKeys([])
 }
+
+onMounted(() => {
+  void loadMenuTree()
+})
 
 /**
  * 保存权限配置
