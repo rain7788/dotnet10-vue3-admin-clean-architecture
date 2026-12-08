@@ -1,3 +1,5 @@
+using System.Data;
+using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Art.Domain.Constants;
@@ -196,6 +198,7 @@ public class SysMenuService
     public async Task<UpdateMenuResponse> UpdateMenuAsync(UpdateMenuRequest request)
     {
         SysMenu? menu = null;
+        var codeChanged = true;
 
         // 新增和编辑分别校验按钮权限
         await _permission.EnsureAnyAsync(request.Id.HasValue ? PermissionCodes.MenuEdit : PermissionCodes.MenuAdd);
@@ -206,15 +209,16 @@ public class SysMenuService
             if (menu == null)
                 throw new BadRequestException("菜单不存在");
 
-            if (request.Code != null && request.Code != menu.Code)
-                await EnsureCodeChangeAllowedAsync(request.Code, menuId: menu.Id);
+            codeChanged = request.Code != null && request.Code != menu.Code;
+            if (codeChanged)
+                EnsureCodeChangeAllowed(request.Code!);
         }
         else
         {
             if (string.IsNullOrWhiteSpace(request.Name))
                 throw new BadRequestException("菜单名称不能为空");
 
-            await EnsureCodeAvailableAsync(request.Code, menuId: null);
+            EnsureCodeNotEmpty(request.Code);
 
             menu = new SysMenu();
             _context.Add(menu);
@@ -246,7 +250,7 @@ public class SysMenuService
         menu.Status = request.Status ?? menu.Status;
         menu.UpdatedTime = DateTime.Now;
 
-        await _context.SaveChangesAsync();
+        await SaveAsync(codeChanged ? menu.Code : null, menuId: menu.Id);
 
         return new UpdateMenuResponse { Id = menu.Id };
     }
@@ -291,6 +295,7 @@ public class SysMenuService
     public async Task<UpdatePermissionResponse> UpdatePermissionAsync(UpdatePermissionRequest request)
     {
         SysPermission? permission = null;
+        var codeChanged = true;
 
         // 按钮权限属于菜单配置：新增按钮需要菜单新增权限，编辑按钮需要菜单编辑权限
         await _permission.EnsureAnyAsync(request.Id.HasValue ? PermissionCodes.MenuEdit : PermissionCodes.MenuAdd);
@@ -301,8 +306,9 @@ public class SysMenuService
             if (permission == null)
                 throw new BadRequestException("权限不存在");
 
-            if (request.Code != null && request.Code != permission.Code)
-                await EnsureCodeChangeAllowedAsync(request.Code, permissionId: permission.Id);
+            codeChanged = request.Code != null && request.Code != permission.Code;
+            if (codeChanged)
+                EnsureCodeChangeAllowed(request.Code!);
         }
         else
         {
@@ -312,7 +318,7 @@ public class SysMenuService
             if (string.IsNullOrWhiteSpace(request.Name))
                 throw new BadRequestException("权限名称不能为空");
 
-            await EnsureCodeAvailableAsync(request.Code, permissionId: null);
+            EnsureCodeNotEmpty(request.Code);
 
             permission = new SysPermission();
             _context.Add(permission);
@@ -328,7 +334,7 @@ public class SysMenuService
         permission.Description = request.Description ?? permission.Description;
         permission.Status = request.Status ?? permission.Status;
 
-        await _context.SaveChangesAsync();
+        await SaveAsync(codeChanged ? permission.Code : null, permissionId: permission.Id);
 
         return new UpdatePermissionResponse { Id = permission.Id };
     }
@@ -359,23 +365,70 @@ public class SysMenuService
     /// 修改已有菜单/按钮的编码：编码就是后端授权标识，改名会让所有已分配该项的角色获得新的权限，
     /// 因此只允许超级管理员操作
     /// </summary>
-    private async Task EnsureCodeChangeAllowedAsync(string code, long? menuId = null, long? permissionId = null)
+    private void EnsureCodeChangeAllowed(string code)
     {
         if (!_user.IsSuper)
             throw new ForbiddenException("只有超级管理员可以修改权限编码");
 
-        await EnsureCodeAvailableAsync(code, menuId, permissionId);
+        EnsureCodeNotEmpty(code);
     }
 
-    /// <summary>
-    /// 页面编码（sys_menu.code）与按钮编码（sys_permission.code）合并为同一个权限标识集合，
-    /// 必须跨两张表唯一，否则菜单可以借用按钮的编码获得按钮权限，反之亦然
-    /// </summary>
-    private async Task EnsureCodeAvailableAsync(string? code, long? menuId = null, long? permissionId = null)
+    private static void EnsureCodeNotEmpty(string? code)
     {
         if (string.IsNullOrWhiteSpace(code))
             throw new BadRequestException("编码不能为空");
+    }
 
+    /// <summary>
+    /// SQL 标准的序列化失败状态码（MySQL 死锁同样返回该状态码）
+    /// </summary>
+    private const string SerializationFailure = "40001";
+
+    /// <summary>
+    /// 保存菜单或按钮；编码有变化（新增或改编码）时，在可串行化事务中检查编码并保存。
+    /// 页面编码（sys_menu.code）与按钮编码（sys_permission.code）合并为同一个权限标识集合，
+    /// 必须跨两张表唯一，否则菜单可以借用按钮的编码获得按钮权限，反之亦然。
+    /// 两张表各自的唯一索引防不住跨表重复：可串行化事务中的检查查询会对该编码加共享锁（含间隙锁），
+    /// 并发写入同一编码时其他事务无法插入，最多只有一个能提交，另一个被数据库以序列化失败回滚。
+    /// </summary>
+    private async Task SaveAsync(string? changedCode, long? menuId = null, long? permissionId = null)
+    {
+        if (changedCode == null)
+        {
+            await _context.SaveChangesAsync();
+            return;
+        }
+
+        try
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            await EnsureCodeAvailableAsync(changedCode, menuId, permissionId);
+            await _context.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+        catch (Exception ex) when (IsSerializationFailure(ex))
+        {
+            throw new BadRequestException("编码正在被其他操作占用，请刷新后重试");
+        }
+    }
+
+    /// <summary>
+    /// 数据库驱动异常会被 EF 包装（DbUpdateException，MySQL 执行策略还会再包一层 InvalidOperationException），
+    /// 沿内部异常查找序列化失败
+    /// </summary>
+    private static bool IsSerializationFailure(Exception? ex)
+    {
+        for (; ex != null; ex = ex.InnerException)
+        {
+            if (ex is DbException { SqlState: SerializationFailure })
+                return true;
+        }
+
+        return false;
+    }
+
+    private async Task EnsureCodeAvailableAsync(string code, long? menuId, long? permissionId)
+    {
         if (await _context.SysMenu.AnyAsync(x => x.Code == code && (menuId == null || x.Id != menuId)))
             throw new BadRequestException("编码已被菜单使用");
 
