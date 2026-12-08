@@ -97,7 +97,7 @@ g.MapPost("list", async (UserListRequest req, SysUserService svc) =>
 | `SkipBodyLogging()` | 不记录请求体和响应体，用于登录、改密、刷新 Token 等包含凭据的接口 |
 | `SkipRequestLogging()` | 成功请求不写请求日志，用于健康检查等高频探针接口；失败仍会记录 |
 
-`/admin/*` 下的接口必须声明 `RequirePermission`，或加入架构测试的“仅需登录”白名单，否则测试失败。
+`/admin/*` 下的接口必须声明 `RequirePermission`，或加入架构测试的“仅需登录”或“匿名”白名单，否则测试失败，详见[认证鉴权](./authentication#接口权限)。
 
 ### Swagger 分组
 

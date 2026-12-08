@@ -31,7 +31,7 @@
 
 | 范围 | 最小完整验证 |
 | --- | --- |
-| 后端 | `dotnet test backend/Art.sln --configuration Release` |
+| 后端 | `dotnet test backend/Art.sln --configuration Release`；改动会话、权限查询、Redis 缓存或 SQL 行为时，再按 `backend/tests/docker-compose.integration.yml` 运行集成测试 |
 | 前端 | `pnpm --dir web-admin exec vue-tsc --noEmit`、改动文件 ESLint；生产代码尽可能执行 build |
 | 文档 | `pnpm --dir docs build` |
 | Docker | 构建对应 Dockerfile |

@@ -66,5 +66,5 @@
 
 ## 验证
 
-- 使用 xUnit；外部 Redis、MySQL 测试显式归类为集成测试。
+- 使用 xUnit；外部 Redis、MySQL 测试放在 `tests/Art.Tests/Integration/`，标记 `[Trait("Category", "Integration")]` 并使用 `IntegrationFact`（缺少连接信息时自动跳过），通过 `tests/docker-compose.integration.yml` 在容器内运行。
 - 后端改动后从仓库根目录运行：`dotnet test backend/Art.sln --configuration Release`。

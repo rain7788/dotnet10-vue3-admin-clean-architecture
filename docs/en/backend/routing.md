@@ -96,7 +96,7 @@ g.MapGet("public-data", ...)
 | `SkipBodyLogging()` | Don't log request and response bodies, for endpoints carrying credentials such as login, change password and token refresh |
 | `SkipRequestLogging()` | Don't write request logs for successful calls, for high-frequency probes such as health checks; failures are still logged |
 
-Every `/admin/*` endpoint must declare `RequirePermission` or be on the "login only" allow list in the architecture tests, otherwise the tests fail.
+Every `/admin/*` endpoint must declare `RequirePermission` or be on the "login only" or "anonymous" allow list in the architecture tests, otherwise the tests fail. See [Authentication](./authentication#endpoint-permissions).
 
 ## Multi-Client Support
 

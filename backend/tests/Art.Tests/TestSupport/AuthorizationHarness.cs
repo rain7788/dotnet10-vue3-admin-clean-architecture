@@ -1,6 +1,7 @@
 using Art.Core.Shared;
 using Art.Domain.Entities;
 using Art.Domain.Enums;
+using Art.Infra.Cache;
 using Art.Infra.Data;
 using Art.Infra.Framework;
 using Art.Infra.Framework.Middlewares;
@@ -22,12 +23,25 @@ public sealed class AuthorizationHarness
     private readonly TestDatabase _db;
 
     public AuthorizationHarness(TestDatabase db, InMemoryAuthCache? cache = null)
+        : this(db, (IAuthCache)(cache ?? new InMemoryAuthCache()))
     {
-        _db = db;
-        Cache = cache ?? new InMemoryAuthCache();
     }
 
-    public InMemoryAuthCache Cache { get; }
+    /// <summary>
+    /// 使用指定的认证缓存实现（如集成测试中的 Redis）
+    /// </summary>
+    public AuthorizationHarness(TestDatabase db, IAuthCache authCache)
+    {
+        _db = db;
+        AuthCache = authCache;
+    }
+
+    public IAuthCache AuthCache { get; }
+
+    /// <summary>
+    /// 内存缓存（默认实现），用于断言缓存内容
+    /// </summary>
+    public InMemoryAuthCache Cache => (InMemoryAuthCache)AuthCache;
 
     /// <summary>
     /// 中间件使用的 DbContext 拦截器（用于插入并发操作）
@@ -45,7 +59,7 @@ public sealed class AuthorizationHarness
     public async Task<string> LoginAsync(SysUser user)
     {
         await using var context = _db.CreateDbContext();
-        return (await new TokenService(context, Cache).CreateTokenAsync(user.Id, TokenType.平台端, ClientType.未知)).Token;
+        return (await new TokenService(context, AuthCache).CreateTokenAsync(user.Id, TokenType.平台端, ClientType.未知)).Token;
     }
 
     public async Task<AuthorizationResult> InvokeAsync(string? token, params object[] endpointMetadata)
@@ -71,7 +85,7 @@ public sealed class AuthorizationHarness
 
         await using var context = _db.CreateDbContext(Interceptors.ToArray());
         var requestContext = new RequestContext();
-        await middleware.Invoke(httpContext, context, requestContext, Cache, new PermissionChecker(context, requestContext));
+        await middleware.Invoke(httpContext, context, requestContext, AuthCache, new PermissionChecker(context, requestContext));
 
         return new AuthorizationResult(requestContext, nextCalled);
     }

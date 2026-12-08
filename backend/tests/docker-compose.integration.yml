@@ -1,0 +1,79 @@
+# ============================================
+# 后端集成测试环境：MySQL、Redis、API 和测试运行器全部在容器内运行
+# - 不映射宿主机端口，数据库数据放在 tmpfs，容器删除即清空
+# - MySQL 启动时导入 database/schemas 和 database/seeds（含 admin / 123456）
+#
+# 运行（仓库根目录）：
+#   docker compose -f backend/tests/docker-compose.integration.yml build
+#   docker compose -f backend/tests/docker-compose.integration.yml run --rm tests
+# 清理容器、网络和本地构建的镜像：
+#   docker compose -f backend/tests/docker-compose.integration.yml down --rmi local
+# ============================================
+name: art-integration
+
+x-connections: &connections
+  # 仅用于一次性测试容器的口令
+  ConnectionStrings__DefaultConnection: Server=mysql;Port=3306;Database=art;User=root;Password=integration
+  ConnectionStrings__Redis: redis:6379,defaultDatabase=10
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: integration
+      MYSQL_DATABASE: art
+    tmpfs:
+      - /var/lib/mysql
+    volumes:
+      - ../../database/schemas/01_core_tables.sql:/docker-entrypoint-initdb.d/01_core_tables.sql:ro
+      - ../../database/seeds/01_sys_user.sql:/docker-entrypoint-initdb.d/02_sys_user.sql:ro
+    healthcheck:
+      # 走 TCP：初始化阶段的临时实例不监听网络，导入完成前不会被判定为就绪
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pintegration"]
+      interval: 3s
+      timeout: 3s
+      retries: 60
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    environment:
+      <<: *connections
+      ASPNETCORE_ENVIRONMENT: Production
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:80/common/health/ready"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  tests:
+    build:
+      context: ../..
+      dockerfile: backend/tests/integration.Dockerfile
+    environment:
+      ART_IT_MYSQL: Server=mysql;Port=3306;Database=art;User=root;Password=integration
+      # 与 API 使用不同的 Redis 库，测试数据不影响 API
+      ART_IT_REDIS: redis:6379,defaultDatabase=15
+      ART_IT_API: http://api
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy

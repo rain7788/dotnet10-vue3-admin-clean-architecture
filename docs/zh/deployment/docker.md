@@ -128,6 +128,38 @@ volumes:
   mysql-data:
 ```
 
+## 集成测试
+
+单元测试使用 SQLite 内存库和内存缓存，覆盖不到 InnoDB 行锁、Pomelo 的 SQL 翻译和 Redis 脚本。依赖真实 MySQL、Redis 的测试放在 `backend/tests/Art.Tests/Integration/`，归类为 `Category=Integration`；缺少连接信息时自动跳过，因此常规的 `dotnet test` 不受影响。
+
+`backend/tests/docker-compose.integration.yml` 在容器内启动 MySQL（导入 `database/schemas` 和 `database/seeds`）、Redis、API 和测试运行器，不映射宿主机端口，数据库数据放在 tmpfs，本机无需安装任何依赖：
+
+```bash
+docker compose -f backend/tests/docker-compose.integration.yml build
+docker compose -f backend/tests/docker-compose.integration.yml run --rm tests
+# 删除容器、网络和本次构建的镜像
+docker compose -f backend/tests/docker-compose.integration.yml down --rmi local
+```
+
+覆盖内容：
+
+- 会话吊销与刷新在独立连接上的并发（含 200 轮随机交错的压力测试）
+- 权限查询在 MySQL 下的翻译（禁用菜单、跨表编码唯一）
+- Redis 登录失败计数的 Lua 脚本、撤销标记与缓存回填竞争
+- 对容器中 API 的端到端冒烟：就绪探针、退出登录（含 AccessToken 过期后退出、空请求体）
+
+也可以连接自己的环境运行，设置以下环境变量后执行 `dotnet test backend/Art.sln --filter Category=Integration`：
+
+| 变量 | 说明 |
+| --- | --- |
+| `ART_IT_MYSQL` | MySQL 连接字符串，库中需已导入 `database/schemas` |
+| `ART_IT_REDIS` | Redis 连接字符串（FreeRedis 格式），建议使用独立的库 |
+| `ART_IT_API` | API 地址；端到端测试会使用种子账号 `admin / 123456` 登录 |
+
+::: warning
+集成测试会写入测试数据，不要指向正式环境。
+:::
+
 ## 安全实践
 
 - 使用非 root 用户运行应用

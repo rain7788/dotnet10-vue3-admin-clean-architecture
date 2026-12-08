@@ -1,0 +1,6 @@
+# 集成测试镜像只需要后端源码
+*
+!backend
+**/bin/
+**/obj/
+**/TestResults/

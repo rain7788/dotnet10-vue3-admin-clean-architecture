@@ -99,6 +99,38 @@ volumes:
   mysql-data:
 ```
 
+## Integration Tests
+
+Unit tests use an in-memory SQLite database and an in-memory cache, which cannot cover InnoDB row locks, Pomelo's SQL translation or Redis scripts. Tests that need a real MySQL and Redis live in `backend/tests/Art.Tests/Integration/` under `Category=Integration`. They are skipped automatically when no connection settings are provided, so a regular `dotnet test` is unaffected.
+
+`backend/tests/docker-compose.integration.yml` starts MySQL (with `database/schemas` and `database/seeds` imported), Redis, the API and a test runner in containers. It maps no host ports and keeps database data on tmpfs, so nothing needs to be installed locally:
+
+```bash
+docker compose -f backend/tests/docker-compose.integration.yml build
+docker compose -f backend/tests/docker-compose.integration.yml run --rm tests
+# Remove the containers, network and images built for the run
+docker compose -f backend/tests/docker-compose.integration.yml down --rmi local
+```
+
+Coverage:
+
+- Concurrent session revocation and refresh on separate connections (including a 200-round randomized stress test)
+- Permission queries as translated for MySQL (disabled menus, codes unique across tables)
+- The Redis Lua script for login failures, revocation markers and the cache backfill race
+- End-to-end smoke tests against the API container: readiness probe and logout (including logout after the AccessToken expires and an empty body)
+
+You can also run them against your own environment by setting these variables and running `dotnet test backend/Art.sln --filter Category=Integration`:
+
+| Variable | Description |
+| --- | --- |
+| `ART_IT_MYSQL` | MySQL connection string; the database must already have `database/schemas` imported |
+| `ART_IT_REDIS` | Redis connection string (FreeRedis format); a dedicated database is recommended |
+| `ART_IT_API` | API address; the end-to-end tests log in with the seed account `admin / 123456` |
+
+::: warning
+Integration tests write test data. Never point them at production.
+:::
+
 ## Security Practices
 
 - Non-root user for running apps
