@@ -8,7 +8,8 @@ namespace Art.Infra.Framework;
 
 /// <summary>
 /// 后台用户权限校验
-/// 权限标识 = 用户所有启用角色拥有的启用菜单编码 + 启用按钮权限编码；超级管理员拥有全部权限。
+/// 权限标识 = 用户所有启用角色拥有的有效菜单编码 + 所属菜单有效的启用按钮权限编码；超级管理员拥有全部权限。
+/// 有效菜单指自身及所有上级菜单都启用。
 /// 每次请求实时查询数据库，角色、菜单、权限的启用状态和分配关系变更后立即生效。
 /// </summary>
 [Service(ServiceLifetime.Scoped)]
@@ -39,27 +40,63 @@ public class PermissionChecker
         if (roleIds.Count == 0)
             return UserGrants.Empty;
 
-        var menus = await (
-                from roleMenu in _context.SysRoleMenu
-                join menu in _context.SysMenu on roleMenu.MenuId equals menu.Id
-                where roleIds.Contains(roleMenu.RoleId) && menu.Status == ActiveStatus.正常
-                select new { menu.Id, menu.Code })
-            .Distinct()
-            .ToListAsync();
+        // 菜单自身及所有上级都启用才算有效；禁用目录会连带停用其下的页面和按钮
+        var activeMenuCodes = await GetActiveMenuCodesAsync();
 
-        var permissions = await (
-                from rolePermission in _context.SysRolePermission
-                join permission in _context.SysPermission on rolePermission.PermissionId equals permission.Id
-                where roleIds.Contains(rolePermission.RoleId) && permission.Status == ActiveStatus.正常
-                select new { permission.Id, permission.Code })
-            .Distinct()
-            .ToListAsync();
+        var menus = (await _context.SysRoleMenu
+                .Where(x => roleIds.Contains(x.RoleId))
+                .Select(x => x.MenuId)
+                .Distinct()
+                .ToListAsync())
+            .Where(activeMenuCodes.ContainsKey)
+            .Select(id => new { Id = id, Code = activeMenuCodes[id] })
+            .ToList();
+
+        // 按钮权限还要求所属菜单有效：禁用菜单后，其下按钮的接口权限同时失效
+        var permissions = (await (
+                    from rolePermission in _context.SysRolePermission
+                    join permission in _context.SysPermission on rolePermission.PermissionId equals permission.Id
+                    where roleIds.Contains(rolePermission.RoleId) && permission.Status == ActiveStatus.正常
+                    select new { permission.Id, permission.Code, permission.MenuId })
+                .Distinct()
+                .ToListAsync())
+            .Where(x => activeMenuCodes.ContainsKey(x.MenuId))
+            .ToList();
 
         return new UserGrants(
             roleIds.ToHashSet(),
             menus.Select(x => x.Id).ToHashSet(),
             permissions.Select(x => x.Id).ToHashSet(),
             menus.Select(x => x.Code).Concat(permissions.Select(x => x.Code)).ToHashSet(StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// 获取有效菜单（自身及所有上级都启用）的 ID → 编码
+    /// </summary>
+    private async Task<Dictionary<long, string>> GetActiveMenuCodesAsync()
+    {
+        var all = await _context.SysMenu
+            .Select(m => new { m.Id, m.ParentId, m.Code, m.Status })
+            .ToDictionaryAsync(m => m.Id);
+
+        var active = new Dictionary<long, string>();
+        foreach (var menu in all.Values)
+        {
+            var visited = new HashSet<long>();
+            var current = menu;
+            while (current != null && current.Status == ActiveStatus.正常 && visited.Add(current.Id))
+            {
+                if (current.ParentId == null)
+                {
+                    active[menu.Id] = menu.Code;
+                    break;
+                }
+
+                current = all.GetValueOrDefault(current.ParentId.Value);
+            }
+        }
+
+        return active;
     }
 
     /// <summary>

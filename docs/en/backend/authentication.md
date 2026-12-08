@@ -83,7 +83,7 @@ userGroup.MapPost("update", ...)
 var demo = group.MapGroup("demo/queue").RequirePermission(PermissionCodes.DemoMessageQueuePage);
 ```
 
-- A user's permissions are the codes of the **active** menus and buttons linked to the user's **active** roles. Disabled roles grant nothing.
+- A user's permissions are the codes of the **effective** menus and buttons linked to the user's **active** roles. Disabled roles grant nothing. A menu is effective only when it and all of its ancestors are active, and a button also needs to be active itself and belong to an effective menu. Disabling a menu or directory therefore also turns off the endpoint permissions of every page and button under it.
 - Page codes and button codes form a single permission set, so a code must be unique across both `sys_menu` and `sys_permission`. Only super admins can change the code of an existing menu or button, because renaming it changes what every role assigned to it can do.
 - When `RequirePermission` lists several codes, any one of them grants access. Super admins always pass.
 - When one endpoint handles both create and edit, the service also checks the add or edit permission depending on whether `Id` is present.

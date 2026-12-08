@@ -64,6 +64,45 @@ public class PermissionCheckerTests
     }
 
     [Fact]
+    public async Task ButtonUnderDisabledMenu_IsExcluded()
+    {
+        using var db = new TestDatabase();
+        var user = db.AddUser("operator");
+        var role = db.AddRole("R_OPERATOR");
+        var userMenu = db.AddMenu("user", status: ActiveStatus.不可用);
+        db.AssignRole(user, role);
+        db.GrantPermission(role, db.AddPermission(userMenu.Id, "system:user:delete"));
+        await using var context = db.CreateDbContext();
+        var checker = new PermissionChecker(context, new RequestContext { Id = user.Id });
+
+        var grants = await checker.GetGrantsAsync(user.Id);
+
+        Assert.Empty(grants.Codes);
+        Assert.Empty(grants.PermissionIds);
+        Assert.False(await checker.HasAnyAsync(["system:user:delete"]));
+    }
+
+    [Fact]
+    public async Task MenusAndButtonsUnderDisabledParent_AreExcluded()
+    {
+        using var db = new TestDatabase();
+        var user = db.AddUser("operator");
+        var role = db.AddRole("R_OPERATOR");
+        var system = db.AddMenu("system", status: ActiveStatus.不可用);
+        var userMenu = db.AddMenu("user", system.Id);
+        var other = db.AddMenu("dashboard");
+        db.AssignRole(user, role);
+        db.GrantMenu(role, userMenu);
+        db.GrantMenu(role, other);
+        db.GrantPermission(role, db.AddPermission(userMenu.Id, "system:user:add"));
+
+        await using var context = db.CreateDbContext();
+        var grants = await new PermissionChecker(context, new RequestContext()).GetGrantsAsync(user.Id);
+
+        Assert.Equal(["dashboard"], grants.Codes);
+    }
+
+    [Fact]
     public async Task HasAny_SuperAdminAlwaysPasses_AnonymousNeverPasses()
     {
         using var db = new TestDatabase();
