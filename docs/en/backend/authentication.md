@@ -38,7 +38,7 @@ Return plaintext tokens to the client (the server never stores plaintext)
 
 - **Digests only**: `token_access.token` and `token_refresh.token` hold `TokenHelper.Hash(token)` (SHA-256, unpadded Base64Url, 43 chars). A database leak does not expose usable tokens.
 - **Refresh token rotation**: refresh runs in a transaction with a conditional update on "Id + old digest", so concurrent refreshes with the same RefreshToken succeed only once. Disabled users cannot refresh.
-- **Session revocation**: changing your password revokes your other sessions (the current one is kept). An admin resetting a password, disabling a user or deleting a user revokes all of that user's sessions.
+- **Session revocation**: changing your password revokes your other sessions (the current one is kept). An admin resetting a password, disabling a user or deleting a user revokes all of that user's sessions. Revocation invalidates the RefreshToken first (replacing its digest and expiring it) and then the AccessTokens, so a refresh running at the same time cannot issue new tokens.
 - **Cleanup**: `DailyWorker.ClearExpiredTokens` deletes tokens that expired more than 7 days ago, early every morning.
 
 ::: warning Upgrading an existing database

@@ -38,7 +38,7 @@ Reference Token 的优势：可以随时吊销、不泄露用户信息。
 
 - **只存摘要**：`token_access.token` 和 `token_refresh.token` 保存 `TokenHelper.Hash(token)`（SHA-256，Base64Url 无填充，43 个字符）。数据库泄露不会直接暴露可用的 Token。
 - **刷新令牌轮换**：刷新在事务中以“Id + 旧摘要”做条件更新，同一个 RefreshToken 并发刷新只有一次成功；已禁用的用户无法刷新。
-- **会话吊销**：修改密码会吊销该用户的其他会话（保留当前会话）；管理员重置密码、禁用或删除用户会吊销该用户的全部会话。
+- **会话吊销**：修改密码会吊销该用户的其他会话（保留当前会话）；管理员重置密码、禁用或删除用户会吊销该用户的全部会话。吊销时先作废 RefreshToken（替换摘要并设为过期），再撤销 AccessToken，与吊销同时进行的刷新请求无法再签发新 Token。
 - **过期清理**：`DailyWorker.ClearExpiredTokens` 每天凌晨清理过期超过 7 天的 Token 记录。
 
 ::: warning 升级已有数据库

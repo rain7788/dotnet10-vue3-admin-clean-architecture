@@ -5,6 +5,7 @@ using Art.Infra.Data;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace Art.Tests.TestSupport;
 
@@ -42,6 +43,13 @@ public sealed class TestDatabase : IDbContextFactory<ArtDbContext>, IDisposable
     }
 
     public ArtDbContext CreateDbContext() => new(_options, new HttpContextAccessor());
+
+    /// <summary>
+    /// 带拦截器的 DbContext，用于在指定 SQL 执行前后插入并发操作，稳定复现竞争条件
+    /// </summary>
+    public ArtDbContext CreateDbContext(params IInterceptor[] interceptors) =>
+        new(new DbContextOptionsBuilder<ArtDbContext>().UseSqlite(_connection).AddInterceptors(interceptors).Options,
+            new HttpContextAccessor());
 
     public void Dispose() => _connection.Dispose();
 

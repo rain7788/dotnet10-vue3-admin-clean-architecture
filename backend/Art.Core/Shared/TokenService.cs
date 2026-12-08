@@ -26,6 +26,11 @@ public class TokenService
     /// </summary>
     public const int RefreshTokenExpireSeconds = 15552000;
 
+    /// <summary>
+    /// 已作废 RefreshToken 的摘要前缀（真实摘要是 Base64Url，不含冒号，不会冲突）
+    /// </summary>
+    private const string RevokedTokenPrefix = "revoked:";
+
     private readonly ArtDbContext _context;
     private readonly IAuthCache _authCache;
 
@@ -151,20 +156,13 @@ public class TokenService
         if (refreshTokenId == null)
             return;
 
-        var sessionAccessHashes = await _context.TokenAccess
-            .Where(x => x.RefreshTokenId == refreshTokenId && x.ExpirationTime > now)
-            .Select(x => x.Token)
-            .ToListAsync();
+        // 先作废 RefreshToken，之后不会再有并发刷新为这个会话签发新的 AccessToken
+        await InvalidateRefreshTokensAsync(_context.TokenRefresh.Where(x => x.Id == refreshTokenId), now);
 
-        await _context.TokenAccess
-            .Where(x => x.RefreshTokenId == refreshTokenId && x.ExpirationTime > now)
-            .ExecuteUpdateAsync(x => x.SetProperty(t => t.ExpirationTime, now));
+        var revokedAccessHashes = await RevokeAccessTokensAsync(
+            _context.TokenAccess.Where(x => x.RefreshTokenId == refreshTokenId && x.ExpirationTime > now), now);
 
-        await _context.TokenRefresh
-            .Where(x => x.Id == refreshTokenId && x.ExpirationTime > now)
-            .ExecuteUpdateAsync(x => x.SetProperty(t => t.ExpirationTime, now));
-
-        _authCache.RemoveUsers(sessionAccessHashes.Append(hash));
+        _authCache.RemoveUsers(revokedAccessHashes.Append(hash));
     }
 
     /// <summary>
@@ -187,22 +185,43 @@ public class TokenService
                 .FirstOrDefaultAsync();
         }
 
-        var accessQuery = _context.TokenAccess
-            .Where(x => x.UserId == userId && x.Type == type && x.ExpirationTime > now);
-        if (keepRefreshTokenId.HasValue)
-            accessQuery = accessQuery.Where(x => x.RefreshTokenId != keepRefreshTokenId.Value);
-
         var refreshQuery = _context.TokenRefresh
             .Where(x => x.UserId == userId && x.Type == type && x.ExpirationTime > now);
         if (keepRefreshTokenId.HasValue)
             refreshQuery = refreshQuery.Where(x => x.Id != keepRefreshTokenId.Value);
 
-        var revokedAccessHashes = await accessQuery.Select(x => x.Token).ToListAsync();
+        var accessQuery = _context.TokenAccess
+            .Where(x => x.UserId == userId && x.Type == type && x.ExpirationTime > now);
+        if (keepRefreshTokenId.HasValue)
+            accessQuery = accessQuery.Where(x => x.RefreshTokenId != keepRefreshTokenId.Value);
 
-        await accessQuery.ExecuteUpdateAsync(x => x.SetProperty(t => t.ExpirationTime, now));
-        await refreshQuery.ExecuteUpdateAsync(x => x.SetProperty(t => t.ExpirationTime, now));
+        // 先作废 RefreshToken，再撤销 AccessToken，避免撤销期间并发刷新签发新的 AccessToken
+        await InvalidateRefreshTokensAsync(refreshQuery, now);
+        var revokedAccessHashes = await RevokeAccessTokensAsync(accessQuery, now);
 
         _authCache.RemoveUsers(revokedAccessHashes);
+    }
+
+    /// <summary>
+    /// 作废 RefreshToken：除了让其过期，还把摘要改为不可能匹配的值。
+    /// 刷新时以“Id + 旧摘要”做条件更新，摘要被替换后，已经读到旧记录的并发刷新也无法再轮换成功；
+    /// 只改过期时间不够，因为并发刷新的过期判断使用的是它自己更早取到的当前时间。
+    /// </summary>
+    private static Task<int> InvalidateRefreshTokensAsync(IQueryable<TokenRefresh> query, DateTime now)
+    {
+        return query.ExecuteUpdateAsync(x => x
+            .SetProperty(t => t.Token, t => RevokedTokenPrefix + t.Id.ToString())
+            .SetProperty(t => t.ExpirationTime, now));
+    }
+
+    /// <summary>
+    /// 撤销 AccessToken，返回被撤销的摘要用于清理鉴权缓存
+    /// </summary>
+    private static async Task<List<string>> RevokeAccessTokensAsync(IQueryable<TokenAccess> query, DateTime now)
+    {
+        var hashes = await query.Select(x => x.Token).ToListAsync();
+        await query.ExecuteUpdateAsync(x => x.SetProperty(t => t.ExpirationTime, now));
+        return hashes;
     }
 
     private async Task<bool> IsUserActiveAsync(long userId, TokenType type)
