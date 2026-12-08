@@ -128,6 +128,8 @@ public class SysRoleService
             if (role == null)
                 throw new BadRequestException("角色不存在");
 
+            await EnsureCanManageRoleAsync(role.Id);
+
             // 检查编码是否重复（排除当前）
             if (!string.IsNullOrWhiteSpace(request.Code) &&
                 await _context.SysRole.AnyAsync(x => x.Code == request.Code && x.Id != request.Id.Value))
@@ -167,6 +169,25 @@ public class SysRoleService
         await _context.SaveChangesAsync();
 
         return new UpdateRoleResponse { Id = role.Id };
+    }
+
+    /// <summary>
+    /// 非超级管理员只能管理权限范围不超过自己的角色（菜单和按钮都在自己的授权内），
+    /// 不能禁用、删除或削减比自己权限更高的角色
+    /// </summary>
+    private async Task EnsureCanManageRoleAsync(long roleId)
+    {
+        if (_user.IsSuper)
+            return;
+
+        var grants = await _permission.GetCurrentUserGrantsAsync();
+        var grantableMenuIds = await _permission.GetMenuIdsWithAncestorsAsync(grants.MenuIds);
+
+        var menuIds = await _context.SysRoleMenu.Where(x => x.RoleId == roleId).Select(x => x.MenuId).ToListAsync();
+        var permissionIds = await _context.SysRolePermission.Where(x => x.RoleId == roleId).Select(x => x.PermissionId).ToListAsync();
+
+        if (menuIds.Any(id => !grantableMenuIds.Contains(id)) || permissionIds.Any(id => !grants.PermissionIds.Contains(id)))
+            throw new ForbiddenException("无权管理权限超出自己范围的角色");
     }
 
     /// <summary>
@@ -243,6 +264,8 @@ public class SysRoleService
         var role = await _context.SysRole.FirstOrDefaultAsync(x => x.Id == id);
         if (role == null)
             throw new BadRequestException("角色不存在");
+
+        await EnsureCanManageRoleAsync(role.Id);
 
         // 检查角色是否被用户使用
         if (await _context.SysUserRole.AnyAsync(x => x.RoleId == id))

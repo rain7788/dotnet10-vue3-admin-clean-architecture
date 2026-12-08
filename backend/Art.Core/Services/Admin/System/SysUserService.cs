@@ -301,6 +301,8 @@ public class SysUserService
             if (user.IsSuper && !_user.IsSuper)
                 throw new ForbiddenException("无权修改超级管理员");
 
+            await EnsureCanManageUserAsync(user.Id);
+
             // 超级管理员不能修改状态
             if (user.IsSuper && request.Status.HasValue && request.Status.Value != ActiveStatus.正常)
                 throw new BadRequestException("超级管理员状态不能修改");
@@ -359,6 +361,26 @@ public class SysUserService
     }
 
     /// <summary>
+    /// 非超级管理员只能管理"所有角色自己都拥有"的用户，
+    /// 否则可以通过重置密码等操作接管权限比自己更高的账号。
+    /// 目标用户的禁用角色同样计入，避免角色重新启用后获得更高权限。
+    /// </summary>
+    private async Task EnsureCanManageUserAsync(long userId)
+    {
+        if (_user.IsSuper)
+            return;
+
+        var grants = await _permission.GetCurrentUserGrantsAsync();
+        var targetRoleIds = await _context.SysUserRole
+            .Where(x => x.UserId == userId)
+            .Select(x => x.RoleId)
+            .ToListAsync();
+
+        if (targetRoleIds.Any(roleId => !grants.RoleIds.Contains(roleId)))
+            throw new ForbiddenException("无权管理拥有更高权限的用户");
+    }
+
+    /// <summary>
     /// 替换用户角色：校验角色存在，非超级管理员只能分配自己拥有的角色
     /// </summary>
     private async Task ReplaceUserRolesAsync(long userId, IEnumerable<long> roleIds)
@@ -406,6 +428,8 @@ public class SysUserService
 
         if (user.Id == _user.Id)
             throw new BadRequestException("不能删除当前登录用户");
+
+        await EnsureCanManageUserAsync(user.Id);
 
         // 删除用户角色关联
         var userRoles = await _context.SysUserRole.Where(x => x.UserId == user.Id).ToListAsync();

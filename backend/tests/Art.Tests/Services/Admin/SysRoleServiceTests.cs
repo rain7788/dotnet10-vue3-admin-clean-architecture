@@ -54,7 +54,7 @@ public class SysRoleServiceTests
     }
 
     [Fact]
-    public async Task NonSuperAdmin_CanKeepExistingGrantsTheyDoNotHold()
+    public async Task NonSuperAdmin_CannotEditRoleWithGrantsTheyDoNotHold()
     {
         using var db = new TestDatabase();
         var editor = db.AddUserWithGrants("editor", "system:role:edit");
@@ -63,7 +63,41 @@ public class SysRoleServiceTests
         db.GrantMenu(target, logMenu);
         using var scope = new AdminScope(db, editor);
 
-        await scope.Roles.UpdateRoleAsync(new UpdateRoleRequest { Id = target.Id, Name = "Renamed", MenuIds = [logMenu.Id] });
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            scope.Roles.UpdateRoleAsync(new UpdateRoleRequest { Id = target.Id, Status = ActiveStatus.不可用, MenuIds = [] }));
+
+        await using var verify = db.CreateDbContext();
+        Assert.Equal(ActiveStatus.正常, (await verify.SysRole.SingleAsync(x => x.Id == target.Id)).Status);
+        Assert.True(await verify.SysRoleMenu.AnyAsync(x => x.RoleId == target.Id && x.MenuId == logMenu.Id));
+    }
+
+    [Fact]
+    public async Task NonSuperAdmin_CannotDeleteRoleWithGrantsTheyDoNotHold()
+    {
+        using var db = new TestDatabase();
+        var editor = db.AddUserWithGrants("editor", "system:role:delete");
+        var target = db.AddRole("R_TARGET");
+        var userMenu = db.AddMenu("user");
+        db.GrantPermission(target, db.AddPermission(userMenu.Id, "system:user:delete"));
+        using var scope = new AdminScope(db, editor);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => scope.Roles.DeleteRoleAsync(target.Id));
+
+        await using var verify = db.CreateDbContext();
+        Assert.True(await verify.SysRole.AnyAsync(x => x.Id == target.Id));
+    }
+
+    [Fact]
+    public async Task NonSuperAdmin_CanEditRoleWithinTheirGrants()
+    {
+        using var db = new TestDatabase();
+        var editor = db.AddUserWithGrants("editor", "system:role:edit", "log");
+        var target = db.AddRole("R_TARGET");
+        await using (var lookup = db.CreateDbContext())
+            db.GrantMenu(target, await lookup.SysMenu.SingleAsync(x => x.Code == "log"));
+        using var scope = new AdminScope(db, editor);
+
+        await scope.Roles.UpdateRoleAsync(new UpdateRoleRequest { Id = target.Id, Name = "Renamed" });
 
         await using var verify = db.CreateDbContext();
         Assert.Equal("Renamed", (await verify.SysRole.SingleAsync(x => x.Id == target.Id)).Name);

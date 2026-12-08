@@ -1,4 +1,5 @@
 using Art.Core.Services.Admin.System;
+using Art.Domain.Enums;
 using Art.Domain.Exceptions;
 using Art.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
@@ -114,5 +115,66 @@ public class SysUserServiceTests
         using var scope = new AdminScope(db, editor);
 
         await Assert.ThrowsAsync<BadRequestException>(() => scope.Users.DeleteUserAsync(editor.Id));
+    }
+
+    [Fact]
+    public async Task NonSuperAdmin_CannotResetPasswordOfUserWithRoleTheyDoNotHold()
+    {
+        using var db = new TestDatabase();
+        var editor = db.AddUserWithGrants("editor", "system:user:edit");
+        var manager = db.AddUserWithGrants("manager", "system:user:edit", "system:role:edit", "system:menu:edit");
+        using var scope = new AdminScope(db, editor);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            scope.Users.UpdateUserAsync(new UpdateUserRequest { Id = manager.Id, Password = "hijacked" }));
+
+        await using var verify = db.CreateDbContext();
+        Assert.Equal(manager.Password, (await verify.SysUser.SingleAsync(x => x.Id == manager.Id)).Password);
+    }
+
+    [Fact]
+    public async Task NonSuperAdmin_CannotManageUserWhoseExtraRoleIsDisabled()
+    {
+        using var db = new TestDatabase();
+        var editor = db.AddUserWithGrants("editor", "system:user:edit");
+        var target = db.AddUser("target");
+        db.AssignRole(target, db.AddRole("R_DORMANT", ActiveStatus.不可用));
+        using var scope = new AdminScope(db, editor);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            scope.Users.UpdateUserAsync(new UpdateUserRequest { Id = target.Id, Password = "hijacked" }));
+    }
+
+    [Fact]
+    public async Task NonSuperAdmin_CannotDeleteUserWithRoleTheyDoNotHold()
+    {
+        using var db = new TestDatabase();
+        var editor = db.AddUserWithGrants("editor", "system:user:delete");
+        var manager = db.AddUserWithGrants("manager", "system:role:delete");
+        using var scope = new AdminScope(db, editor);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => scope.Users.DeleteUserAsync(manager.Id));
+
+        await using var verify = db.CreateDbContext();
+        Assert.True(await verify.SysUser.AnyAsync(x => x.Id == manager.Id));
+    }
+
+    [Fact]
+    public async Task NonSuperAdmin_CanManageUserWithinTheirRoles()
+    {
+        using var db = new TestDatabase();
+        var editor = db.AddUserWithGrants("editor", "system:user:edit");
+        var target = db.AddUser("target");
+        await using (var lookup = db.CreateDbContext())
+        {
+            var editorRole = await lookup.SysRole.SingleAsync(x => x.Code == "R_editor");
+            db.AssignRole(target, editorRole);
+        }
+        using var scope = new AdminScope(db, editor);
+
+        await scope.Users.UpdateUserAsync(new UpdateUserRequest { Id = target.Id, Password = "new-password" });
+
+        await using var verify = db.CreateDbContext();
+        Assert.NotEqual(target.Password, (await verify.SysUser.SingleAsync(x => x.Id == target.Id)).Password);
     }
 }
