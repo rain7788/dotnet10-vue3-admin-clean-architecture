@@ -31,12 +31,14 @@ public class SysUserRouter : IAdminRouterBase
             .SkipBodyLogging()
             .WithSummary("刷新Token");
 
-        // 退出登录（撤销当前会话）
-        userGroup.MapPost("logout", async (SysUserService service) =>
+        // 退出登录（撤销当前会话；无需鉴权，AccessToken 过期后凭 RefreshToken 也能退出）
+        userGroup.MapPost("logout", async (LogoutRequest? request, SysUserService service) =>
         {
-            await service.LogoutAsync();
+            await service.LogoutAsync(request?.RefreshToken);
             return Results.Ok(new { message = "已退出登录" });
         })
+            .WithMetadata(new ApiMeta { AuthType = TokenType.无 })
+            .SkipBodyLogging()
             .WithSummary("退出登录");
 
         // 获取当前用户信息

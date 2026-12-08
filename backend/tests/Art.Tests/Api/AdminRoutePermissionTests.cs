@@ -23,7 +23,6 @@ public class AdminRoutePermissionTests
     private static readonly HashSet<string> LoginOnlyRoutes =
     [
         "GET /admin/system/user/info",
-        "POST /admin/system/user/logout",
         "POST /admin/system/user/password",
         "GET /admin/system/menu/user"
     ];
@@ -50,6 +49,16 @@ public class AdminRoutePermissionTests
         Assert.All(LoginOnlyRoutes, route => Assert.Contains(route, routes));
     }
 
+    [Fact]
+    public void Logout_IsAnonymous_AndSkipsBodyLogging()
+    {
+        // AccessToken 过期后也要能退出；请求体携带 RefreshToken，不能写入日志
+        var logout = GetAdminEndpoints().Single(x => x.Route == "POST /admin/system/user/logout");
+
+        Assert.True(logout.IsAnonymous);
+        Assert.True(logout.SkipsBodyLogging);
+    }
+
     private static List<AdminEndpoint> GetAdminEndpoints()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = Environments.Production });
@@ -68,11 +77,12 @@ public class AdminRoutePermissionTests
                 return new AdminEndpoint(
                     $"{method} {path}",
                     endpoint.Metadata.GetMetadata<ApiMeta>()?.AuthType == TokenType.无,
-                    endpoint.Metadata.GetMetadata<PermissionMeta>() != null);
+                    endpoint.Metadata.GetMetadata<PermissionMeta>() != null,
+                    endpoint.Metadata.GetMetadata<SkipBodyLoggingMeta>() != null);
             })
             .Where(x => x.Route.Split(' ')[1].StartsWith("/admin/", StringComparison.Ordinal))
             .ToList();
     }
 
-    private sealed record AdminEndpoint(string Route, bool IsAnonymous, bool HasPermission);
+    private sealed record AdminEndpoint(string Route, bool IsAnonymous, bool HasPermission, bool SkipsBodyLogging);
 }

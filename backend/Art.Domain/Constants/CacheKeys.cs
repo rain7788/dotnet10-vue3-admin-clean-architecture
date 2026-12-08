@@ -13,6 +13,11 @@ public static class CacheKeys
     public static string UserToken(string tokenHash) => $"{Prefix}ut:{tokenHash}";
 
     /// <summary>
+    /// 已撤销 Token 标记（短期保留，防止并发请求把已撤销的会话写回缓存）
+    /// </summary>
+    public static string RevokedToken(string tokenHash) => $"{Prefix}ut:revoked:{tokenHash}";
+
+    /// <summary>
     /// 登录失败计数
     /// </summary>
     public static string LoginFailCount(string identifier) => $"{Prefix}login:fail:{identifier}";

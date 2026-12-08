@@ -14,6 +14,11 @@ namespace Art.Infra.Cache;
 public interface IAuthCache
 {
     /// <summary>
+    /// 用户信息缓存的最长有效期；撤销标记保留同样长的时间
+    /// </summary>
+    static readonly TimeSpan MaxUserTtl = TimeSpan.FromMinutes(10);
+
+    /// <summary>
     /// 读取 Token 对应的用户信息
     /// </summary>
     CachedUserInfo? GetUser(string tokenHash);
@@ -27,6 +32,17 @@ public interface IAuthCache
     /// 删除 Token 对应的用户信息
     /// </summary>
     void RemoveUsers(IEnumerable<string> tokenHashes);
+
+    /// <summary>
+    /// 撤销 Token：先写入撤销标记（保留 <see cref="MaxUserTtl"/>），再删除缓存的用户信息。
+    /// 鉴权中间件回填缓存后会检查撤销标记，防止撤销前查到的会话被重新写回缓存。
+    /// </summary>
+    void RevokeUsers(IEnumerable<string> tokenHashes);
+
+    /// <summary>
+    /// Token 是否在最近 <see cref="MaxUserTtl"/> 内被撤销
+    /// </summary>
+    bool IsRevoked(string tokenHash);
 
     /// <summary>
     /// 获取登录失败次数
@@ -77,6 +93,26 @@ public class RedisAuthCache : IAuthCache
         var keys = tokenHashes.Distinct().Select(CacheKeys.UserToken).ToArray();
         if (keys.Length > 0)
             _redis.Del(keys);
+    }
+
+    public void RevokeUsers(IEnumerable<string> tokenHashes)
+    {
+        var hashes = tokenHashes.Distinct().ToArray();
+        if (hashes.Length == 0)
+            return;
+
+        // 同一管道内按顺序执行：撤销标记先于删除缓存生效
+        var seconds = (int)IAuthCache.MaxUserTtl.TotalSeconds;
+        using var pipe = _redis.StartPipe();
+        foreach (var hash in hashes)
+            pipe.Set(CacheKeys.RevokedToken(hash), 1, seconds);
+        pipe.Del(hashes.Select(CacheKeys.UserToken).ToArray());
+        pipe.EndPipe();
+    }
+
+    public bool IsRevoked(string tokenHash)
+    {
+        return _redis.Exists(CacheKeys.RevokedToken(tokenHash));
     }
 
     public long GetLoginFailures(string identifier)

@@ -10,6 +10,7 @@ public sealed class InMemoryAuthCache : IAuthCache
 {
     private readonly ConcurrentDictionary<string, (CachedUserInfo Info, DateTime ExpiresAt)> _users = new();
     private readonly ConcurrentDictionary<string, long> _loginFailures = new();
+    private readonly ConcurrentDictionary<string, DateTime> _revoked = new();
 
     public IReadOnlyCollection<string> CachedTokenHashes => _users.Keys.ToArray();
 
@@ -38,6 +39,17 @@ public sealed class InMemoryAuthCache : IAuthCache
         foreach (var tokenHash in tokenHashes)
             _users.TryRemove(tokenHash, out _);
     }
+
+    public void RevokeUsers(IEnumerable<string> tokenHashes)
+    {
+        foreach (var tokenHash in tokenHashes)
+        {
+            _revoked[tokenHash] = DateTime.UtcNow.Add(IAuthCache.MaxUserTtl);
+            _users.TryRemove(tokenHash, out _);
+        }
+    }
+
+    public bool IsRevoked(string tokenHash) => _revoked.TryGetValue(tokenHash, out var until) && until > DateTime.UtcNow;
 
     public long GetLoginFailures(string identifier) => _loginFailures.GetValueOrDefault(identifier);
 

@@ -134,4 +134,52 @@ public class SessionLifecycleTests
         Assert.NotNull(cachedUntil);
         Assert.True(cachedUntil <= DateTime.UtcNow.AddSeconds(31));
     }
+
+    [Fact]
+    public async Task Logout_WithExpiredAccessToken_RevokesSessionByRefreshToken()
+    {
+        using var db = new TestDatabase();
+        var user = db.AddUser("user");
+        var cache = new InMemoryAuthCache();
+        Art.Core.Shared.TokenInfo issued;
+        await using (var context = db.CreateDbContext())
+        {
+            issued = await new Art.Core.Shared.TokenService(context, cache).CreateTokenAsync(user.Id, TokenType.平台端);
+            await context.TokenAccess.ExecuteUpdateAsync(x => x.SetProperty(t => t.ExpirationTime, DateTime.Now.AddMinutes(-1)));
+        }
+
+        // 退出接口允许匿名：过期的 AccessToken 无法登录态鉴权，凭请求体中的 RefreshToken 吊销
+        using (var scope = new AdminScope(db, cache))
+        {
+            scope.User.AccessToken = issued.Token;
+            await scope.Users.LogoutAsync(issued.RefreshToken);
+        }
+
+        using (var scope = new AdminScope(db, cache))
+            await Assert.ThrowsAsync<UnauthorizedException>(() => scope.Users.RefreshTokenAsync(issued.RefreshToken));
+    }
+
+    [Fact]
+    public async Task SessionRevokedWhileMiddlewareLoadsUser_IsNotWrittenBackToCache()
+    {
+        using var db = new TestDatabase();
+        var harness = new AuthorizationHarness(db);
+        var user = db.AddUser("user");
+        var token = await harness.LoginAsync(user);
+
+        // 中间件已从数据库确认 Token 有效、尚未写入缓存时，会话被吊销
+        var revokeMidRequest = new OnceBeforeQuery("sys_user", async () =>
+        {
+            await using var context = db.CreateDbContext();
+            await new Art.Core.Shared.TokenService(context, harness.Cache).RevokeSessionAsync(token);
+        });
+        harness.Interceptors.Add(revokeMidRequest);
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
+        Assert.True(revokeMidRequest.Fired);
+        Assert.Empty(harness.Cache.CachedTokenHashes);
+
+        harness.Interceptors.Clear();
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
+    }
 }

@@ -143,10 +143,10 @@ public class SysUserService
     /// <summary>
     /// 退出登录：撤销当前会话的 AccessToken 和 RefreshToken
     /// </summary>
-    public async Task LogoutAsync()
+    public async Task LogoutAsync(string? refreshToken = null)
     {
-        if (!string.IsNullOrWhiteSpace(_user.AccessToken))
-            await _tokenService.RevokeSessionAsync(_user.AccessToken);
+        // 退出接口允许匿名访问：AccessToken 已过期时凭 RefreshToken 仍能吊销会话
+        await _tokenService.RevokeSessionAsync(_user.AccessToken, refreshToken);
     }
 
     /// <summary>
@@ -499,6 +499,17 @@ public class LoginResponse
     /// Token 过期时间（秒）
     /// </summary>
     public int TokenExpiresTime { get; set; }
+}
+
+/// <summary>
+/// 退出登录请求
+/// </summary>
+public class LogoutRequest
+{
+    /// <summary>
+    /// 刷新令牌（可选）；AccessToken 已过期时用它定位并吊销会话
+    /// </summary>
+    public string? RefreshToken { get; set; }
 }
 
 /// <summary>

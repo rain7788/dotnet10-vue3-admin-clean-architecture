@@ -175,7 +175,7 @@ public class AuthorizationMiddleware
         // 数据库和缓存都只使用令牌摘要
         var tokenHash = TokenHelper.Hash(token);
         var cacheExpire = _hostEnvironment.IsProduction()
-            ? TimeSpan.FromMinutes(10)
+            ? IAuthCache.MaxUserTtl
             : TimeSpan.FromMinutes(1);
 
         // 尝试从缓存获取；缓存中记录了令牌过期时间，过期即视为无效
@@ -235,6 +235,14 @@ public class AuthorizationMiddleware
             // 缓存有效期不超过令牌剩余有效期
             var remaining = tokenInfo.ExpirationTime - DateTime.Now;
             cache.SetUser(tokenHash, userInfo, remaining < cacheExpire ? remaining : cacheExpire);
+
+            // 查询期间会话可能刚被撤销：撤销先写标记再删缓存，写入缓存后再检查一次标记，
+            // 避免把撤销前查到的会话重新写回缓存
+            if (cache.IsRevoked(tokenHash))
+            {
+                cache.RemoveUsers([tokenHash]);
+                return null;
+            }
 
             // 异步更新最近活跃时间（不阻塞主流程，使用独立的 DbContext）
             _ = UpdateLastActiveTimeAsync(tokenInfo.Type, tokenInfo.UserId);

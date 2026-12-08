@@ -139,30 +139,35 @@ public class TokenService
     }
 
     /// <summary>
-    /// 注销当前会话：使 AccessToken 及其 RefreshToken 立即失效
+    /// 注销会话：使会话的 AccessToken 和 RefreshToken 立即失效。
+    /// AccessToken 或 RefreshToken 任意一个能定位到会话即可，AccessToken 过期后仍可凭 RefreshToken 退出。
     /// </summary>
-    public async Task RevokeSessionAsync(string accessToken)
+    public async Task RevokeSessionAsync(string? accessToken, string? refreshToken = null)
     {
-        if (string.IsNullOrWhiteSpace(accessToken))
-            return;
-
         var now = DateTime.Now;
-        var hash = TokenHelper.Hash(accessToken);
-        var refreshTokenId = await _context.TokenAccess
-            .Where(x => x.Token == hash)
-            .Select(x => (long?)x.RefreshTokenId)
-            .FirstOrDefaultAsync();
+        var accessHash = string.IsNullOrWhiteSpace(accessToken) ? null : TokenHelper.Hash(accessToken);
+        var refreshHash = string.IsNullOrWhiteSpace(refreshToken) ? null : TokenHelper.Hash(refreshToken);
 
-        if (refreshTokenId == null)
+        var refreshTokenIds = new HashSet<long>();
+        if (accessHash != null &&
+            await _context.TokenAccess.Where(x => x.Token == accessHash).Select(x => (long?)x.RefreshTokenId).FirstOrDefaultAsync() is { } byAccess)
+            refreshTokenIds.Add(byAccess);
+        if (refreshHash != null &&
+            await _context.TokenRefresh.Where(x => x.Token == refreshHash).Select(x => (long?)x.Id).FirstOrDefaultAsync() is { } byRefresh)
+            refreshTokenIds.Add(byRefresh);
+
+        if (refreshTokenIds.Count == 0)
             return;
 
         // 先作废 RefreshToken，之后不会再有并发刷新为这个会话签发新的 AccessToken
-        await InvalidateRefreshTokensAsync(_context.TokenRefresh.Where(x => x.Id == refreshTokenId), now);
+        await InvalidateRefreshTokensAsync(_context.TokenRefresh.Where(x => refreshTokenIds.Contains(x.Id)), now);
 
         var revokedAccessHashes = await RevokeAccessTokensAsync(
-            _context.TokenAccess.Where(x => x.RefreshTokenId == refreshTokenId && x.ExpirationTime > now), now);
+            _context.TokenAccess.Where(x => refreshTokenIds.Contains(x.RefreshTokenId) && x.ExpirationTime > now), now);
+        if (accessHash != null)
+            revokedAccessHashes.Add(accessHash);
 
-        _authCache.RemoveUsers(revokedAccessHashes.Append(hash));
+        _authCache.RevokeUsers(revokedAccessHashes);
     }
 
     /// <summary>
@@ -199,7 +204,7 @@ public class TokenService
         await InvalidateRefreshTokensAsync(refreshQuery, now);
         var revokedAccessHashes = await RevokeAccessTokensAsync(accessQuery, now);
 
-        _authCache.RemoveUsers(revokedAccessHashes);
+        _authCache.RevokeUsers(revokedAccessHashes);
     }
 
     /// <summary>

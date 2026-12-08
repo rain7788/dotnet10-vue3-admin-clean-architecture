@@ -32,8 +32,9 @@ Return plaintext tokens to the client (the server never stores plaintext)
   ├─── AccessToken expired ──► POST /admin/system/user/token/refresh
   │                             Rotates the RefreshToken: the old one is invalid immediately, a new pair is returned
   │
-  └─── Logout ──► POST /admin/system/user/logout
+  └─── Logout ──► POST /admin/system/user/logout (no login required, the body may carry refreshToken)
                    Revokes the current AccessToken and its RefreshToken and clears the Redis cache
+                   Still works with the refreshToken after the AccessToken has expired
 ```
 
 - **Digests only**: `token_access.token` and `token_refresh.token` hold `TokenHelper.Hash(token)` (SHA-256, unpadded Base64Url, 43 chars). A database leak does not expose usable tokens.
@@ -61,7 +62,9 @@ public async Task Invoke(HttpContext context, ArtDbContext dbContext, RequestCon
 }
 ```
 
-The Redis cache TTL never exceeds the token's remaining lifetime, and cached sessions are also checked against their expiry time.
+The Redis cache TTL never exceeds the token's remaining lifetime (10 minutes at most in production), and cached sessions are also checked against their expiry time.
+
+Revoking a session first writes a 10-minute revocation marker and then deletes the cache entry. After the middleware loads a session from the database and caches it, it checks the marker again, so a session revoked during that lookup is not written back to the cache.
 
 ## Endpoint Permissions
 
@@ -86,7 +89,7 @@ var demo = group.MapGroup("demo/queue").RequirePermission(PermissionCodes.DemoMe
 - When one endpoint handles both create and edit, the service also checks the add or edit permission depending on whether `Id` is present.
 - Non-super users cannot modify a super admin, cannot assign roles, menus or buttons they don't hold themselves, and cannot delete the currently logged-in user.
 - Non-super users can only edit, reset the password of, or delete users whose roles they all hold themselves (including the target's disabled roles). They can only edit or delete roles whose menus and buttons are all within their own grants, so they cannot take over or weaken more privileged accounts and roles.
-- Every new `/admin/*` endpoint must declare `RequirePermission` or be added to the "login only" allow list in the architecture tests (for example user info, logout, change password). Otherwise the tests fail.
+- Every new `/admin/*` endpoint must declare `RequirePermission` or be added to the "login only" allow list in the architecture tests (for example user info, change password). Otherwise the tests fail.
 
 ## Passwords and Login Protection
 

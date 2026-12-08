@@ -178,12 +178,12 @@ export const useUserStore = defineStore(
 
     /**
      * 用户主动退出：先通知服务端吊销会话，再清理本地状态
-     * 服务端不可用或会话已失效时同样完成本地退出
+     * 访问令牌过期时凭刷新令牌吊销；服务端不可用时同样完成本地退出
      */
     const logOutAndRevoke = async () => {
-      if (accessToken.value) {
+      if (accessToken.value || refreshToken.value) {
         try {
-          await fetchLogout()
+          await fetchLogout(refreshToken.value || undefined)
         } catch {
           // 会话已失效或网络异常时忽略，本地照常退出
         }

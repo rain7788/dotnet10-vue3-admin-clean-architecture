@@ -32,8 +32,9 @@ Reference Token 的优势：可以随时吊销、不泄露用户信息。
   ├─── AccessToken 过期 ──► POST /admin/system/user/token/refresh
   │                          轮换 RefreshToken：旧 RefreshToken 立即失效，返回新的一对 Token
   │
-  └─── 退出登录 ──► POST /admin/system/user/logout
+  └─── 退出登录 ──► POST /admin/system/user/logout（无需登录，请求体可带 refreshToken）
                      吊销当前 AccessToken 和对应的 RefreshToken，并清除 Redis 缓存
+                     AccessToken 已过期时凭 refreshToken 仍可吊销
 ```
 
 - **只存摘要**：`token_access.token` 和 `token_refresh.token` 保存 `TokenHelper.Hash(token)`（SHA-256，Base64Url 无填充，43 个字符）。数据库泄露不会直接暴露可用的 Token。
@@ -61,7 +62,9 @@ public async Task Invoke(HttpContext context, ArtDbContext dbContext, RequestCon
 }
 ```
 
-Redis 缓存的过期时间不会超过 Token 本身的剩余有效期，缓存中的会话也会按过期时间校验。
+Redis 缓存的过期时间不会超过 Token 本身的剩余有效期（生产环境最长 10 分钟），缓存中的会话也会按过期时间校验。
+
+吊销会话时先写入 10 分钟的撤销标记，再删除缓存。中间件从数据库查到会话并写入缓存后会再检查一次撤销标记，避免查询期间被吊销的会话重新写回缓存。
 
 ## 接口权限
 
@@ -86,7 +89,7 @@ var demo = group.MapGroup("demo/queue").RequirePermission(PermissionCodes.DemoMe
 - 新增和编辑共用一个接口时，Service 内部还会按 `Id` 是否存在分别校验新增或编辑权限。
 - 非超级管理员不能修改超级管理员，不能分配自己未拥有的角色、菜单或按钮权限，也不能删除当前登录用户。
 - 非超级管理员只能编辑、重置密码或删除“所有角色自己都拥有”的用户（目标用户已禁用的角色也计算在内），只能编辑或删除菜单和按钮都在自己授权范围内的角色，不能接管或削弱权限更高的账号和角色。
-- `/admin/*` 下新增接口必须声明 `RequirePermission`，或加入架构测试中的“仅需登录”白名单（如获取个人信息、退出登录、修改密码），否则测试失败。
+- `/admin/*` 下新增接口必须声明 `RequirePermission`，或加入架构测试中的“仅需登录”白名单（如获取个人信息、修改密码），否则测试失败。
 
 ## 密码与登录防护
 

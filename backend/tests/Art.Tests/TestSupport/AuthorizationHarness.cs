@@ -6,6 +6,7 @@ using Art.Infra.Framework;
 using Art.Infra.Framework.Middlewares;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -27,6 +28,11 @@ public sealed class AuthorizationHarness
     }
 
     public InMemoryAuthCache Cache { get; }
+
+    /// <summary>
+    /// 中间件使用的 DbContext 拦截器（用于插入并发操作）
+    /// </summary>
+    public List<IInterceptor> Interceptors { get; } = new();
 
     /// <summary>
     /// 每次请求附带的额外请求头
@@ -63,7 +69,7 @@ public sealed class AuthorizationHarness
             httpContext.Request.Headers[name] = value;
         httpContext.SetEndpoint(new Endpoint(_ => Task.CompletedTask, new EndpointMetadataCollection(endpointMetadata), "test"));
 
-        await using var context = _db.CreateDbContext();
+        await using var context = _db.CreateDbContext(Interceptors.ToArray());
         var requestContext = new RequestContext();
         await middleware.Invoke(httpContext, context, requestContext, Cache, new PermissionChecker(context, requestContext));
 
