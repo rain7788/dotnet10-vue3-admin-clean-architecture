@@ -42,13 +42,27 @@
  */
 
 import { App, Directive } from 'vue'
-import hljs from 'highlight.js'
+import type { HLJSApi } from 'highlight.js'
 
 export type HighlightDirective = Directive<HTMLElement>
 
+// highlight.js 包含全部语言、体积较大，只有少数页面使用，首次用到时再加载，不进入首屏入口包
+let hljs: HLJSApi | null = null
+let hljsLoading: Promise<HLJSApi> | null = null
+
+function loadHighlighter(): Promise<HLJSApi> {
+  if (!hljsLoading) {
+    hljsLoading = import('highlight.js').then((module) => {
+      hljs = module.default
+      return hljs
+    })
+  }
+  return hljsLoading
+}
+
 // 高亮代码
 function highlightCode(block: HTMLElement) {
-  hljs.highlightElement(block)
+  hljs?.highlightElement(block)
 }
 
 // 插入行号
@@ -129,6 +143,14 @@ function processAllCodeBlocks(el: HTMLElement) {
   const unprocessedBlocks = blocks.filter((block) => !isBlockProcessed(block))
 
   if (unprocessedBlocks.length === 0) {
+    return
+  }
+
+  // 高亮库尚未加载：加载完成后再处理，避免先插入行号导致高亮失效
+  if (!hljs) {
+    loadHighlighter()
+      .then(() => processAllCodeBlocks(el))
+      .catch((error) => console.warn('加载代码高亮失败:', error))
     return
   }
 

@@ -63,6 +63,13 @@ export default ({ mode }: { mode: string }) => {
         warnOnError: true,
         exclude: [],
         include: ['src/views/**/*.vue']
+      },
+      rollupOptions: {
+        output: {
+          // 离线图标集（菜单图标来自数据库，需完整注册）体积大且很少变化：
+          // 单独成包，与入口并行预加载，发版后仍可命中浏览器缓存
+          manualChunks: (id) => (id.includes('@iconify-json/ri') ? 'iconify-ri' : undefined)
+        }
       }
     },
     plugins: [
