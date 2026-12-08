@@ -89,7 +89,7 @@ var demo = group.MapGroup("demo/queue").RequirePermission(PermissionCodes.DemoMe
 - When one endpoint handles both create and edit, the service also checks the add or edit permission depending on whether `Id` is present.
 - Non-super users cannot modify a super admin, cannot assign roles, menus or buttons they don't hold themselves, and cannot delete the currently logged-in user.
 - Non-super users can only edit, reset the password of, or delete users whose roles they all hold themselves (including the target's disabled roles). They can only edit or delete roles whose menus and buttons are all within their own grants, so they cannot take over or weaken more privileged accounts and roles.
-- Every new `/admin/*` endpoint must declare `RequirePermission` or be added to the "login only" allow list in the architecture tests (for example user info, change password). Otherwise the tests fail.
+- Every new `/admin/*` endpoint must declare `RequirePermission` or be added to an allow list in the architecture tests (`AdminRoutePermissionTests`). Otherwise the tests fail. Endpoints that only need a login go in the "login only" list (for example user info, change password), and endpoints that need no login go in the "anonymous" list (currently only login, token refresh and logout). Entries that no longer exist or no longer match their list also fail the tests.
 
 ## Passwords and Login Protection
 

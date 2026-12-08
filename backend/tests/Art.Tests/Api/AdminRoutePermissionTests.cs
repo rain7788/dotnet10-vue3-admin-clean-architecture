@@ -18,6 +18,16 @@ namespace Art.Tests.Api;
 public class AdminRoutePermissionTests
 {
     /// <summary>
+    /// 无需登录即可访问的后台接口；新增匿名接口必须登记在这里并写明原因
+    /// </summary>
+    private static readonly HashSet<string> AnonymousRoutes =
+    [
+        "POST /admin/system/user/login",         // 登录
+        "POST /admin/system/user/token/refresh", // AccessToken 过期后凭 RefreshToken 换新
+        "POST /admin/system/user/logout"         // AccessToken 过期后凭 RefreshToken 吊销会话
+    ];
+
+    /// <summary>
     /// 只要求登录、不要求具体权限的后台接口（个人信息、修改自己的密码、当前用户菜单等）
     /// </summary>
     private static readonly HashSet<string> LoginOnlyRoutes =
@@ -28,25 +38,35 @@ public class AdminRoutePermissionTests
     ];
 
     [Fact]
-    public void AdminEndpoints_DeclarePermission_OrAreExplicitlyLoginOnly()
+    public void AdminEndpoints_DeclarePermission_OrAreExplicitlyAllowed()
     {
         var endpoints = GetAdminEndpoints();
         Assert.NotEmpty(endpoints);
 
-        var missing = endpoints
-            .Where(x => !x.IsAnonymous && !x.HasPermission && !LoginOnlyRoutes.Contains(x.Route))
+        var unregisteredAnonymous = endpoints
+            .Where(x => x.IsEffectivelyAnonymous && !AnonymousRoutes.Contains(x.Route))
             .Select(x => x.Route)
             .ToList();
+        Assert.True(unregisteredAnonymous.Count == 0, $"以下后台接口无需登录但未登记到匿名白名单：{string.Join(", ", unregisteredAnonymous)}");
 
+        var missing = endpoints
+            .Where(x => !x.IsEffectivelyAnonymous && !x.HasPermission && !LoginOnlyRoutes.Contains(x.Route))
+            .Select(x => x.Route)
+            .ToList();
         Assert.True(missing.Count == 0, $"以下后台接口缺少 RequirePermission：{string.Join(", ", missing)}");
     }
 
     [Fact]
-    public void LoginOnlyAllowList_HasNoStaleEntries()
+    public void AllowLists_HaveNoStaleEntries()
     {
-        var routes = GetAdminEndpoints().Select(x => x.Route).ToHashSet();
+        var endpoints = GetAdminEndpoints().ToDictionary(x => x.Route);
 
-        Assert.All(LoginOnlyRoutes, route => Assert.Contains(route, routes));
+        Assert.All(AnonymousRoutes, route => Assert.True(
+            endpoints.TryGetValue(route, out var endpoint) && endpoint.IsEffectivelyAnonymous,
+            $"{route} 不存在或已不是匿名接口"));
+        Assert.All(LoginOnlyRoutes, route => Assert.True(
+            endpoints.TryGetValue(route, out var endpoint) && !endpoint.IsEffectivelyAnonymous && !endpoint.HasPermission,
+            $"{route} 不存在、无需登录或已声明权限"));
     }
 
     [Fact]
@@ -76,7 +96,7 @@ public class AdminRoutePermissionTests
                 var method = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Single() ?? "ANY";
                 return new AdminEndpoint(
                     $"{method} {path}",
-                    endpoint.Metadata.GetMetadata<ApiMeta>()?.AuthType == TokenType.无,
+                    endpoint.Metadata.GetMetadata<ApiMeta>()?.AuthType is null or TokenType.无,
                     endpoint.Metadata.GetMetadata<PermissionMeta>() != null,
                     endpoint.Metadata.GetMetadata<SkipBodyLoggingMeta>() != null);
             })
@@ -84,5 +104,11 @@ public class AdminRoutePermissionTests
             .ToList();
     }
 
-    private sealed record AdminEndpoint(string Route, bool IsAnonymous, bool HasPermission, bool SkipsBodyLogging);
+    private sealed record AdminEndpoint(string Route, bool IsAnonymous, bool HasPermission, bool SkipsBodyLogging)
+    {
+        /// <summary>
+        /// 与鉴权中间件一致：未声明鉴权类型或声明为无需鉴权，且没有接口权限（声明了权限的接口一律要求登录）
+        /// </summary>
+        public bool IsEffectivelyAnonymous => IsAnonymous && !HasPermission;
+    }
 }
