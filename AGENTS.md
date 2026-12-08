@@ -27,6 +27,12 @@
 - 用户可见功能或配置变化时，保持 `docs/zh/` 与 `docs/en/` 一致。
 - 行为变更和缺陷修复增加验证外部可观察行为的测试。
 
+## 手动发布
+
+- 仅在用户要求发布时运行 `./deploy/deploy.sh docs|frontend|backend|all`（选一个参数）。官网对应 `docs`，管理端对应 `frontend`。先核对本地 HEAD、工作区和目标版本，脚本只构建已提交内容。Git 推送和发布各自独立。
+- 本机通过 `~/.config/hanghai/tencent-k3s-access.json` 的 `host`、`~/.ssh/hanghai_github_actions` 和 `~/.ssh/hanghai_github_known_hosts` 以 `ubuntu` 连接单节点 K3s，严格验证主机。只读 host 字段。远端执行 `sudo -n k3s kubectl -n apps`，操作范围限于本项目。避免使用本机默认 kubeconfig。
+- 先检查迁移和部署配置差异。脚本通过 SSH 直传镜像，更新已有 Deployment。发布后检查滚动状态及对应公网入口。详见 [deploy/README.md](deploy/README.md)。
+
 ## 验证
 
 | 范围 | 最小完整验证 |

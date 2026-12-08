@@ -1,42 +1,30 @@
 # 手动发布
 
-推送到 `main` 只更新代码。维护者选择要发布的提交，手动构建镜像并更新 K3s。以下示例适用于已有的 `apps` 命名空间和 amd64 节点。
+推送到 `main` 只更新代码。在仓库根目录核对本地提交，选择要发布的服务。脚本通过 `git archive` 从当前 HEAD 构建，工作区中未提交的修改不会进入镜像。
 
-## 构建并推送镜像
-
-在仓库根目录使用目标提交的干净检出，确保 Docker 已启动且账号有腾讯云 TCR 推送权限。下列命令以完整提交号标记镜像。请在同一个 Bash 会话中执行各步骤。
+## 发布目标
 
 ```bash
-registry=ccr.ccs.tencentyun.com/rain7788
-tag=sha-$(git rev-parse HEAD)
-(
-  set -eu
-  test -z "$(git status --porcelain)"
-  docker login ccr.ccs.tencentyun.com
-  docker buildx build --platform linux/amd64 --push -t "$registry/art-api:$tag" backend
-  docker buildx build --platform linux/amd64 --push -t "$registry/art-web-admin:$tag" web-admin
-  docker buildx build --platform linux/amd64 --push -t "$registry/art-docs:$tag" docs
-)
+git status --short
+git log -1 --oneline
+./deploy/deploy.sh docs
 ```
 
-## 检查集群和数据库
+| 参数 | 更新的 Deployment |
+| --- | --- |
+| `docs` | 官网与文档站 `art-docs` |
+| `frontend` | 管理端 `art-web-admin` |
+| `backend` | API `art-api` |
+| `all` | 依次更新 API、管理端和文档站 |
 
-使用指向目标集群的 kubeconfig，确认上下文并记录现有镜像和版本。通过 SSH 在 K3s 节点操作时，使用 `sudo -n k3s kubectl`，并在远端设置相同的 `registry` 和 `tag`。
+## 准备环境
 
-```bash
-kubectl config current-context
-kubectl -n apps get deployments -o wide
-```
+本机需要 Bash、Git、Python 3、Docker Buildx、gzip 和 OpenSSH。按仓库根目录的 `AGENTS.md` 配置本机 SSH 密钥和主机校验文件。目标环境为单节点 amd64 K3s，已有 `apps` 命名空间和使用 `IfNotPresent` 的 Deployment。服务器需要 `flock` 和 `sudo -n k3s` 权限。
 
-检查 `database/migrations/` 中尚未应用的脚本，备份数据库，按脚本要求安排执行顺序。对照 `deploy/apps/` 检查配置变更。更新镜像只会修改镜像引用，环境变量和探针需另行同步。公开演示站应在 API 启动前设置 `Settings__DemoMode=true`。
+发布前对照 `deploy/apps/` 检查环境变量和探针，公开演示站应设置 `Settings__DemoMode=true`。核对 `database/migrations/`，备份数据库后按脚本要求执行待应用的迁移。配置和数据库变更需单独执行。
 
-## 滚动发布和验证
+## 发布和验证
 
-```bash
-for app in art-api art-web-admin art-docs; do
-  kubectl -n apps set image "deployment/$app" "$app=$registry/$app:$tag" || break
-  kubectl -n apps rollout status "deployment/$app" --timeout=30m || break
-done
-```
+脚本在本机构建 Linux amd64 镜像，经 SSH 传到节点并导入 containerd，以完整提交号标记版本。镜像只保存在节点上。脚本使用发布锁，等所有目标镜像就绪后再逐个滚动更新。重复发布会复用节点上同一提交的镜像。
 
-确认 API 的 `/common/health/live` 和 `/common/health/ready` 都返回 HTTP 200，再验证管理端登录、退出和文档首页。若发布失败，检查 Pod 事件和日志，确认数据库兼容后，使用上一步记录的镜像恢复受影响的服务。数据库迁移需单独处理。
+API 发布后检查 `/common/health/live` 和 `/common/health/ready`，管理端验证登录和退出，官网验证中英文首页及静态资源。滚动更新失败时脚本尝试逆序恢复本次修改的镜像。连接中断后应核对线上版本和副本状态。节点重建或本地镜像被回收后，可从相应提交重新发布。
