@@ -87,7 +87,7 @@ export default defineConfig({
                             items: [
                                 { text: 'Docker 部署', link: '/zh/deployment/docker' },
                                 { text: 'Kubernetes 部署', link: '/zh/deployment/kubernetes' },
-                                { text: 'CI/CD', link: '/zh/deployment/ci-cd' },
+                                { text: '手动发布', link: '/zh/deployment/ci-cd' },
                             ]
                         },
                     ]
@@ -186,7 +186,7 @@ export default defineConfig({
                             items: [
                                 { text: 'Docker', link: '/en/deployment/docker' },
                                 { text: 'Kubernetes', link: '/en/deployment/kubernetes' },
-                                { text: 'CI/CD', link: '/en/deployment/ci-cd' },
+                                { text: 'Manual releases', link: '/en/deployment/ci-cd' },
                             ]
                         },
                     ]

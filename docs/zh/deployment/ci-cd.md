@@ -1,124 +1,42 @@
-# CI/CD
+# 手动发布
 
-Art Admin 使用 **GitHub Actions** 实现自动化构建和部署。
+推送到 `main` 只更新代码。维护者选择要发布的提交，手动构建镜像并更新 K3s。以下示例适用于已有的 `apps` 命名空间和 amd64 节点。
 
-## 工作流概览
+## 构建并推送镜像
 
-```
-git push → GitHub Actions → Build → Push Image → Deploy to K8s
-```
-
-## 后端 CI/CD
-
-```yaml
-name: Build & Deploy API
-
-on:
-  push:
-    branches: [main]
-    paths: ['backend/**']
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Build
-        run: dotnet build backend/Art.sln -c Release
-
-      - name: Login to GHCR
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build & Push Image
-        uses: docker/build-push-action@v5
-        with:
-          context: ./backend
-          push: true
-          tags: ghcr.io/${{ github.repository_owner }}/art-api:latest
-
-      - name: Deploy to K8s
-        run: |
-          kubectl set image deployment/art-api \
-            art-api=ghcr.io/${{ github.repository_owner }}/art-api:latest \
-            -n apps
-```
-
-## 前端 CI/CD
-
-```yaml
-name: Build & Deploy Admin
-
-on:
-  push:
-    branches: [main]
-    paths: ['web-admin/**']
-
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: latest
-
-      - name: Install & Build
-        working-directory: ./web-admin
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm vite build
-
-      - name: Build & Push Image
-        uses: docker/build-push-action@v5
-        with:
-          context: ./web-admin
-          push: true
-          tags: ghcr.io/${{ github.repository_owner }}/art-web-admin:latest
-```
-
-## 镜像仓库
-
-项目使用 **GitHub Container Registry (GHCR)** 存储镜像：
-
-```
-ghcr.io/rain7788/art-api:latest
-ghcr.io/rain7788/art-web-admin:latest
-```
-
-## 环境分离
-
-| 环境 | 分支 | 配置文件 |
-| --- | --- | --- |
-| 开发 | `dev` | `appsettings.json` |
-| 生产 | `main` | `appsettings.Production.json` |
-
-生产环境的连接字符串通过 K8s Secret 注入，不在代码仓库中存储。
-
-## 数据库迁移
-
-数据库迁移**不**在 CI/CD 中自动执行，需手动执行 SQL 文件：
+在仓库根目录使用目标提交的干净检出，确保 Docker 已启动且账号有腾讯云 TCR 推送权限。下列命令以完整提交号标记镜像。请在同一个 Bash 会话中执行各步骤。
 
 ```bash
-mysql -h <host> -u root -p art < database/migrations/yyyyMMdd_xxx.sql
+registry=ccr.ccs.tencentyun.com/rain7788
+tag=sha-$(git rev-parse HEAD)
+(
+  set -eu
+  test -z "$(git status --porcelain)"
+  docker login ccr.ccs.tencentyun.com
+  docker buildx build --platform linux/amd64 --push -t "$registry/art-api:$tag" backend
+  docker buildx build --platform linux/amd64 --push -t "$registry/art-web-admin:$tag" web-admin
+  docker buildx build --platform linux/amd64 --push -t "$registry/art-docs:$tag" docs
+)
 ```
 
-::: tip
-建议使用独立的迁移 Job 或在部署前手动执行，避免自动迁移导致的数据风险。
-:::
+## 检查集群和数据库
+
+使用指向目标集群的 kubeconfig，确认上下文并记录现有镜像和版本。通过 SSH 在 K3s 节点操作时，使用 `sudo -n k3s kubectl`，并在远端设置相同的 `registry` 和 `tag`。
+
+```bash
+kubectl config current-context
+kubectl -n apps get deployments -o wide
+```
+
+检查 `database/migrations/` 中尚未应用的脚本，备份数据库，按脚本要求安排执行顺序。对照 `deploy/apps/` 检查配置变更。更新镜像只会修改镜像引用，环境变量和探针需另行同步。公开演示站应在 API 启动前设置 `Settings__DemoMode=true`。
+
+## 滚动发布和验证
+
+```bash
+for app in art-api art-web-admin art-docs; do
+  kubectl -n apps set image "deployment/$app" "$app=$registry/$app:$tag" || break
+  kubectl -n apps rollout status "deployment/$app" --timeout=30m || break
+done
+```
+
+确认 API 的 `/common/health/live` 和 `/common/health/ready` 都返回 HTTP 200，再验证管理端登录、退出和文档首页。若发布失败，检查 Pod 事件和日志，确认数据库兼容后，使用上一步记录的镜像恢复受影响的服务。数据库迁移需单独处理。

@@ -1,6 +1,6 @@
-# deploy (GitOps)
+# K3s 手动发布
 
-本目录用于 Argo CD GitOps 部署（不分仓方案）。
+推送到 `main` 仅更新代码。构建镜像、数据库迁移和 K3s 滚动更新由维护者手动执行。详见[手动发布指南](../docs/zh/deployment/ci-cd.md)。
 
 ## 安全原则
 
@@ -9,7 +9,7 @@
 
 ## 组件
 
-- `apps/`：应用清单（Namespace、MySQL、Redis、API、Web、Ingress）
+- `apps/`：应用清单（Namespace、API、管理端、文档站、Ingress）
 
 ## 依赖（本项目约定）
 
@@ -18,7 +18,7 @@
   - `ccr.ccs.tencentyun.com/rain7788/art-api:{latest|sha-...}`
   - `ccr.ccs.tencentyun.com/rain7788/art-web-admin:{latest|sha-...}`
   - `ccr.ccs.tencentyun.com/rain7788/art-docs:{latest|sha-...}`
-- GHCR 保留同名镜像作为备份。
+- 发布时使用 `sha-<完整提交号>` 标签，记录上一版镜像以便回滚。
 - Ingress：Traefik
 - 证书：cert-manager + `ClusterIssuer/letsencrypt-prod`
 
@@ -35,7 +35,3 @@
 ```bash
 kubectl -n apps get secret mysql-secret art-api-conn tcr-registry
 ```
-
-## Argo CD
-
-Argo CD Application 会指向本仓库的 `deploy/apps` 路径。
