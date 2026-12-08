@@ -1,6 +1,6 @@
 # 前端概述
 
-Art Admin 前端基于 **[art-design-pro](https://www.artd.pro)** 3.0.1 构建，是一套企业级后台管理模板。
+Art Admin 前端基于 **[art-design-pro](https://www.artd.pro)** 3.0.2 深度定制，围绕 **Cobalt Air 桌面级浮岛视窗**重构了登录页、侧栏壳体、表格/分页/弹窗视觉规范，并内置了生产发版无感检测（`version.json`）与动态 Chunk 失效直达重载机制。
 
 ## 技术栈
 
@@ -69,9 +69,14 @@ src/
 Art Admin 使用**后端路由模式**——菜单由 `sys_menu` 表驱动，**禁止修改前端静态路由文件**（`asyncRoutes.ts`、`routesAlias.ts`）。新增页面必须在数据库 `sys_menu` 表中插入菜单记录。
 :::
 
+## 定制增强与发版保护
+
+- **Cobalt Air 桌面级视觉**：浅/深双色主题、独立圆角浮岛画布、统一 `32px` 紧凑操作控件与右对齐极简分页。
+- **发版无感更新**：生产构建自动生成 `dist/version.json`（Nginx 禁缓存），未刷新页面的旧标签页在切回前台或下次点击菜单时无缝重载到新版本并直达目标路由，配合 `vite:preloadError` / `router.onError` 兜底消除发版后旧 Chunk 404 问题。
+
 ## 更多文档
 
-art-design-pro 的通用功能（主题、布局、国际化等）请参考官方文档：
+底层 art-design-pro 的通用能力（主题机制、布局模式、国际化等）可参考上游文档：
 
 - [art-design-pro 文档](https://www.artd.pro)
 - [GitHub 仓库](https://github.com/Jeremystu/art-design-pro)

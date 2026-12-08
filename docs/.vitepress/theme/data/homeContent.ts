@@ -301,7 +301,7 @@ export const homeContent: Record<LocaleKey, HomeLocaleContent> = {
       titlePrefix: '为 AI 协作而生的',
       titleHighlight: '全栈后台框架',
       subtitle:
-        '基于 .NET 10 Minimal API、EF Core 9 与 Vue 3 (art-design-pro)。四层清洁架构、约定优于配置、开箱即用的 Redis 分布式基础设施，让团队与 AI 助手都能写出一致、可维护的生产级代码。',
+        '基于 .NET 10 Minimal API、EF Core 9 与 Vue 3（深度定制自 art-design-pro）。四层清洁架构、约定优于配置、开箱即用的 Redis 分布式基础设施，让团队与 AI 助手都能写出一致、可维护的生产级代码。',
       primaryCta: { text: '快速开始', link: '/zh/guide/quick-start' },
       secondaryCta: { text: '在线演示', link: 'https://admin.aftbay.com' },
       githubCta: { text: 'GitHub', link: 'https://github.com/rain7788/dotnet10-vue3-admin-clean-architecture' },
@@ -331,10 +331,10 @@ export const homeContent: Record<LocaleKey, HomeLocaleContent> = {
         link: '/zh/guide/design-philosophy',
       },
       uiCard: {
-        tag: 'ART-DESIGN-PRO',
-        title: '现代化中后台 UI 体验',
+        tag: 'COBALT AIR UI',
+        title: '桌面级中后台 UI 体验',
         details:
-          '基于 art-design-pro 打造，融合 Vue 3、Element Plus 与 TailwindCSS 4。内置 useTable 表格方案、动态菜单路由、按钮级权限指令与深浅色主题切换。',
+          '基于 art-design-pro 深度定制，融合 Vue 3、Element Plus 与 TailwindCSS 4。具备浮岛视窗壳体、精简 useTable 表格规范、动态权限路由与发版无感更新能力。',
         demoLabel: '在线体验（Demo 只读保护）',
         demoAccount: 'admin / 123456',
         linkText: '打开管理后台',
@@ -504,7 +504,7 @@ export const homeContent: Record<LocaleKey, HomeLocaleContent> = {
       backendTitle: '后端技术栈',
       backendSub: '.NET 10 Clean Architecture',
       frontendTitle: '前端与工程栈',
-      frontendSub: 'Vue 3 + art-design-pro',
+      frontendSub: 'Vue 3 · Cobalt Air (Customized)',
       backend: [
         { name: '.NET 10', version: '10.0', role: 'Minimal API 高性能运行时' },
         { name: 'EF Core + MySQL', version: '9.0', role: 'Pomelo ORM 与迁移体系' },
@@ -562,7 +562,7 @@ export const homeContent: Record<LocaleKey, HomeLocaleContent> = {
       titlePrefix: 'The AI-Native',
       titleHighlight: 'Full-Stack Admin Framework',
       subtitle:
-        'Built with .NET 10 Minimal API, EF Core 9, and Vue 3 (art-design-pro). Clean 4-layer architecture, convention over configuration, and Redis-powered infrastructure designed for both senior engineers and AI coding agents.',
+        'Built with .NET 10 Minimal API, EF Core 9, and Vue 3 (customized from art-design-pro). Clean 4-layer architecture, convention over configuration, and Redis-powered infrastructure designed for both senior engineers and AI coding agents.',
       primaryCta: { text: 'Get Started', link: '/en/guide/quick-start' },
       secondaryCta: { text: 'Live Demo', link: 'https://admin.aftbay.com' },
       githubCta: { text: 'GitHub', link: 'https://github.com/rain7788/dotnet10-vue3-admin-clean-architecture' },
@@ -592,10 +592,10 @@ export const homeContent: Record<LocaleKey, HomeLocaleContent> = {
         link: '/en/guide/design-philosophy',
       },
       uiCard: {
-        tag: 'ART-DESIGN-PRO',
-        title: 'Polished Modern Admin Experience',
+        tag: 'COBALT AIR UI',
+        title: 'Desktop-Grade Admin Experience',
         details:
-          'Powered by art-design-pro with Vue 3, Element Plus, and TailwindCSS 4. Includes useTable composables, dynamic permission routing, button-level directives, and seamless light/dark themes.',
+          'Deeply customized from art-design-pro with Vue 3, Element Plus, and TailwindCSS 4. Features an inset window shell, refined useTable workflows, dynamic RBAC routing, and seamless release updates.',
         demoLabel: 'Live Sandbox (Read-Only Demo Mode)',
         demoAccount: 'admin / 123456',
         linkText: 'Launch Live Demo',
@@ -765,7 +765,7 @@ export const homeContent: Record<LocaleKey, HomeLocaleContent> = {
       backendTitle: 'Backend Core',
       backendSub: '.NET 10 Clean Architecture',
       frontendTitle: 'Frontend & Tooling',
-      frontendSub: 'Vue 3 + art-design-pro',
+      frontendSub: 'Vue 3 · Cobalt Air (Customized)',
       backend: [
         { name: '.NET 10', version: '10.0', role: 'High-throughput Minimal API runtime' },
         { name: 'EF Core + MySQL', version: '9.0', role: 'Pomelo ORM & SQL migrations' },

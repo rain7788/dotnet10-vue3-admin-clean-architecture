@@ -1,6 +1,6 @@
 # 介绍
 
-Art Admin 是一个 **AI 友好的全栈后台管理框架**，基于 **.NET 10 Minimal API** + **Vue 3 (art-design-pro)** 构建。采用清洁架构设计，提供完整的权限管理、用户认证和多端 API 路由功能。
+Art Admin 是一个 **AI 友好的全栈后台管理框架**，基于 **.NET 10 Minimal API** + **Vue 3（深度定制自 art-design-pro）** 构建。采用清洁架构设计，提供完整的权限管理、用户认证和多端 API 路由功能。
 
 ## 为什么选择 Art Admin？
 
@@ -29,11 +29,11 @@ Art Admin 是一个 **AI 友好的全栈后台管理框架**，基于 **.NET 10 
 | 日志系统 | Serilog 按天分表写 MySQL |
 | 雪花 ID | Yitter + Redis 自动分配 WorkerId |
 
-### 高颜值前端
+### 高颜值定制前端
 
-前端基于 [art-design-pro](https://www.artd.pro/docs/zh/guide/introduce.html)，Vue 3 + Element Plus + TailwindCSS 4，提供现代化的中后台界面。
+前端基于 [art-design-pro](https://www.artd.pro/docs/zh/guide/introduce.html) 深度定制，结合 Vue 3 + Element Plus + TailwindCSS 4 打造 **Cobalt Air 桌面级浮岛视窗**与浅/深双色体系，内置精简 CRUD 表格规范、动态权限路由与前端发版无感更新检测。
 
-> 详细的前端文档请参考 [art-design-pro 官方文档](https://www.artd.pro/docs/zh/)
+> 底层通用模板能力（布局、国际化、基础主题机制等）可参考 [art-design-pro 官方文档](https://www.artd.pro/docs/zh/)
 
 ### 多端 API 支持
 
