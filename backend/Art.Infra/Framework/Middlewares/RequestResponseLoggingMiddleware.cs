@@ -82,10 +82,10 @@ public class RequestResponseLoggingMiddleware
                 return string.Empty;
 
             if (!IsJson(request.ContentType))
-                return $"[{request.ContentType ?? "unknown"} 正文未记录]";
+                return SensitiveDataMasker.BodyNotJson;
 
             if (request.ContentLength > MaxContentLength)
-                return "[Content too large]";
+                return SensitiveDataMasker.BodyTooLarge;
 
             // 启用请求体缓冲（允许后续模型绑定再次读取）
             request.EnableBuffering();
@@ -97,7 +97,7 @@ public class RequestResponseLoggingMiddleware
             request.Body.Seek(0, SeekOrigin.Begin);
 
             if (read > MaxContentLength)
-                return "[Content too large]";
+                return SensitiveDataMasker.BodyTooLarge;
 
             return SensitiveDataMasker.MaskJson(new string(buffer, 0, read)) ?? string.Empty;
         }
@@ -112,9 +112,9 @@ public class RequestResponseLoggingMiddleware
         if (captureStream.CapturedLength == 0 || !IsJson(context.Response.ContentType))
             return null;
 
+        // 被截断的正文不是完整 JSON，MaskJson 只保留完整读取的部分并追加截断标记
         var body = Encoding.UTF8.GetString(captureStream.GetCapturedBytes());
-        var masked = SensitiveDataMasker.MaskJson(body);
-        return captureStream.Truncated ? masked + "... [truncated]" : masked;
+        return SensitiveDataMasker.MaskJson(body);
     }
 
     private static bool IsJson(string? contentType)

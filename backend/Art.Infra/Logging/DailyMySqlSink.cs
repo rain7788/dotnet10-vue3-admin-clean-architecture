@@ -285,7 +285,7 @@ VALUES
         if (string.IsNullOrEmpty(content) || content.Length <= maxLength)
             return content;
 
-        return content.Substring(0, maxLength) + "... [truncated]";
+        return content.Substring(0, maxLength) + SensitiveDataMasker.TruncatedSuffix;
     }
 
     private static object? GetPropertyValue(LogEventPropertyValue propertyValue)

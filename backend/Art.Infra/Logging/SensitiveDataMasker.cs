@@ -1,5 +1,5 @@
+using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
 namespace Art.Infra.Logging;
@@ -53,25 +53,65 @@ public static partial class SensitiveDataMasker
     }
 
     /// <summary>
-    /// 脱敏 JSON 文本；无法解析（如被截断）时按 "key":"value" 模式兜底脱敏
+    /// 被截断的正文末尾追加的标记
+    /// </summary>
+    public const string TruncatedSuffix = "... [truncated]";
+
+    /// <summary>
+    /// 正文超过记录上限时的占位
+    /// </summary>
+    public const string BodyTooLarge = "[Content too large]";
+
+    /// <summary>
+    /// 非 JSON 正文的占位
+    /// </summary>
+    public const string BodyNotJson = "[非 JSON 正文未记录]";
+
+    /// <summary>
+    /// 无法按 JSON 解析、因而无法可靠脱敏的正文占位
+    /// </summary>
+    public const string BodyUnreadable = "[无法解析的 JSON 正文未记录]";
+
+    private static readonly HashSet<string> Placeholders = [BodyTooLarge, BodyNotJson, BodyUnreadable];
+
+    /// <summary>
+    /// 与 API 的 JSON 配置保持一致：允许注释和尾随逗号，避免“接口能解析、脱敏解析失败”
+    /// </summary>
+    private static readonly JsonReaderOptions ReaderOptions = new()
+    {
+        CommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true
+    };
+
+    /// <summary>
+    /// 脱敏 JSON 文本：按 JSON 词法逐个读取并重新输出，敏感字段的值整体替换。
+    /// - 完整 JSON：输出脱敏后的 JSON
+    /// - 被截断的 JSON（如超过记录上限）：只输出已完整读取的部分，并追加 <see cref="TruncatedSuffix"/>
+    /// - 无法按 JSON 读取的文本：无法可靠脱敏，整体替换为 <see cref="BodyUnreadable"/>
     /// </summary>
     public static string? MaskJson(string? json)
     {
-        if (string.IsNullOrWhiteSpace(json))
+        if (string.IsNullOrWhiteSpace(json) || Placeholders.Contains(json))
             return json;
+
+        var bytes = Encoding.UTF8.GetBytes(json);
 
         try
         {
-            var node = JsonNode.Parse(json);
-            if (node == null)
-                return json;
-
-            MaskNode(node);
-            return node.ToJsonString();
+            return MaskTokens(bytes, isFinalBlock: true);
         }
-        catch (JsonException)
+        catch (Exception)
         {
-            return MaskJsonLikeText(json);
+            // 可能只是被截断，按前缀再读一次
+        }
+
+        try
+        {
+            return MaskTokens(bytes, isFinalBlock: false) + TruncatedSuffix;
+        }
+        catch (Exception)
+        {
+            return BodyUnreadable;
         }
     }
 
@@ -95,48 +135,85 @@ public static partial class SensitiveDataMasker
         });
     }
 
-    private static void MaskNode(JsonNode node)
+    /// <summary>
+    /// 逐个读取 JSON 词法单元并写出；isFinalBlock 为 false 时把输入当作前缀，读到不完整的单元即停止
+    /// </summary>
+    private static string MaskTokens(byte[] utf8, bool isFinalBlock)
     {
-        switch (node)
+        var reader = new Utf8JsonReader(utf8, isFinalBlock, new JsonReaderState(ReaderOptions));
+        using var output = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(output, new JsonWriterOptions { SkipValidation = !isFinalBlock }))
         {
-            case JsonObject obj:
-                foreach (var key in obj.Select(pair => pair.Key).ToList())
+            string? propertyName = null;
+            while (reader.Read())
+            {
+                if (reader.TokenType == JsonTokenType.PropertyName)
                 {
-                    var value = obj[key];
-                    if (value == null)
-                        continue;
-
-                    if (IsSensitiveKey(key))
-                        obj[key] = Mask;
-                    else if (PartialMaskKeys.Contains(key) && value is JsonValue)
-                        obj[key] = MaskPartially(value.ToString());
-                    else
-                        MaskNode(value);
+                    // GetString 会还原转义，"pass\u0077ord" 同样按 password 识别
+                    propertyName = reader.GetString()!;
+                    writer.WritePropertyName(propertyName);
+                    continue;
                 }
-                break;
 
-            case JsonArray array:
-                foreach (var item in array)
+                var key = propertyName;
+                propertyName = null;
+
+                if (key != null && IsSensitiveKey(key))
                 {
-                    if (item != null)
-                        MaskNode(item);
+                    // 对象或数组整体跳过；前缀中不完整时停止，不输出任何内容
+                    if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray && !reader.TrySkip())
+                        break;
+
+                    writer.WriteStringValue(Mask);
                 }
-                break;
+                else if (key != null && PartialMaskKeys.Contains(key) &&
+                         reader.TokenType is JsonTokenType.String or JsonTokenType.Number)
+                {
+                    var value = reader.TokenType == JsonTokenType.String
+                        ? reader.GetString()!
+                        : Encoding.UTF8.GetString(reader.ValueSpan);
+                    writer.WriteStringValue(MaskPartially(value));
+                }
+                else
+                {
+                    WriteToken(ref reader, writer);
+                }
+            }
         }
+
+        return Encoding.UTF8.GetString(output.ToArray());
     }
 
-    private static string MaskJsonLikeText(string text)
+    private static void WriteToken(ref Utf8JsonReader reader, Utf8JsonWriter writer)
     {
-        return JsonStringPairRegex().Replace(text, match =>
+        switch (reader.TokenType)
         {
-            var key = match.Groups["key"].Value;
-            if (IsSensitiveKey(key))
-                return $"\"{key}\":\"{Mask}\"";
-
-            return PartialMaskKeys.Contains(key)
-                ? $"\"{key}\":\"{MaskPartially(match.Groups["value"].Value)}\""
-                : match.Value;
-        });
+            case JsonTokenType.StartObject:
+                writer.WriteStartObject();
+                break;
+            case JsonTokenType.EndObject:
+                writer.WriteEndObject();
+                break;
+            case JsonTokenType.StartArray:
+                writer.WriteStartArray();
+                break;
+            case JsonTokenType.EndArray:
+                writer.WriteEndArray();
+                break;
+            case JsonTokenType.String:
+                writer.WriteStringValue(reader.GetString());
+                break;
+            case JsonTokenType.Number:
+                writer.WriteRawValue(reader.ValueSpan, skipInputValidation: true);
+                break;
+            case JsonTokenType.True:
+            case JsonTokenType.False:
+                writer.WriteBooleanValue(reader.GetBoolean());
+                break;
+            case JsonTokenType.Null:
+                writer.WriteNullValue();
+                break;
+        }
     }
 
     private static string MaskPartially(string value)
@@ -146,12 +223,6 @@ public static partial class SensitiveDataMasker
 
         return $"{value[..3]}{new string('*', value.Length - 7)}{value[^4..]}";
     }
-
-    /// <summary>
-    /// "key" : "value"（value 允许转义字符，也匹配被截断的末尾值）
-    /// </summary>
-    [GeneratedRegex("\"(?<key>[^\"\\\\]+)\"\\s*:\\s*\"(?<value>(?:[^\"\\\\]|\\\\.)*)\"?")]
-    private static partial Regex JsonStringPairRegex();
 
     [GeneratedRegex("(?<key>[^?&=]+)=(?<value>[^&]*)")]
     private static partial Regex QueryPairRegex();

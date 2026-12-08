@@ -43,7 +43,7 @@ Log.Logger = new LoggerConfiguration()
 
 Rules:
 
-- Only JSON bodies are logged. Other content types are recorded as a `[content-type 正文未记录]` (body not logged) placeholder. Request and response bodies are each capped at 10KB.
+- Only JSON bodies are logged. Other content types are recorded as a `[非 JSON 正文未记录]` (non-JSON body not logged) placeholder. Request bodies are capped at 10KB and recorded as `[Content too large]` beyond that. Only the first 10KB of a response is logged, ending with `... [truncated]` when cut.
 - The response body is captured as it is written, without changing the response stream or buffering large responses in memory.
 - Bodies and query strings are masked **before** they are logged, so no plaintext credentials reach the database.
 
@@ -55,7 +55,12 @@ Masking rules (`SensitiveDataMasker`):
 | Fields ending in `password`, `pwd`, `token`, `secret`, `apikey` (such as `oldPassword`, `refreshToken`) | Fully replaced with `***` |
 | `phone`, `mobile` | Keep the first 3 and last 4 characters |
 
-Field names are case-insensitive, and nested objects and arrays are covered too. If JSON parsing fails, a regex fallback masks the text.
+Field names are case-insensitive (escaped forms such as `pass\u0077ord` are recognized too), and nested objects and arrays are covered.
+
+Masking reads the JSON token by token and writes it back out, accepting comments and trailing commas just like the API:
+
+- Truncated JSON (such as responses over 10KB) keeps only the tokens that were read completely. A sensitive value is never written, even if only part of it is present.
+- A body that cannot be read as JSON cannot be masked reliably, so it is recorded as `[无法解析的 JSON 正文未记录]` (unreadable JSON body not logged). There is no regex fallback.
 
 ### Per-Endpoint Control
 

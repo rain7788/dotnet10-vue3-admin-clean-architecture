@@ -44,4 +44,50 @@ public class SensitiveDataMaskerTests
 
         Assert.Equal("?token=***&page=1&mobile=138****5678", masked);
     }
+
+    [Theory]
+    [InlineData("""{"password":/* c */"secret-pwd"}""")]
+    [InlineData("""{/* c */"password":"secret-pwd"}""")]
+    [InlineData("{\"password\":\"secret-pwd\", // c\n\"name\":\"a\"}")]
+    [InlineData("""{"name":"a","password":"secret-pwd",}""")]
+    [InlineData("""{"pass\u0077ord":"secret-pwd"}""")]
+    public void MaskJson_InputAcceptedByApi_IsMasked(string json)
+    {
+        // API 的 JSON 配置允许注释和尾随逗号，这些写法能被接口正常绑定，必须同样被脱敏
+        var masked = SensitiveDataMasker.MaskJson(json)!;
+
+        Assert.DoesNotContain("secret-pwd", masked);
+        Assert.NotEqual(SensitiveDataMasker.BodyUnreadable, masked);
+    }
+
+    [Theory]
+    [InlineData("""{password:"secret-pwd"}""")]
+    [InlineData("""{"password" "secret-pwd"}""")]
+    [InlineData("""{"password"/* 接口同样拒绝 */:"secret-pwd"}""")]
+    [InlineData("""{'password':'secret-pwd'}""")]
+    [InlineData("password=secret-pwd")]
+    public void MaskJson_TextThatIsNotJson_IsNotLogged(string text)
+    {
+        Assert.Equal(SensitiveDataMasker.BodyUnreadable, SensitiveDataMasker.MaskJson(text));
+    }
+
+    [Fact]
+    public void MaskJson_TruncatedSensitiveObject_LeaksNothing()
+    {
+        var masked = SensitiveDataMasker.MaskJson("""{"name":"a","token":{"value":"sc_secret_value","exp""")!;
+
+        Assert.DoesNotContain("sc_secret_value", masked);
+        Assert.StartsWith("""{"name":"a",""", masked);
+        Assert.EndsWith(SensitiveDataMasker.TruncatedSuffix, masked);
+    }
+
+    [Fact]
+    public void MaskJson_KeepsPlaceholdersAndIsIdempotent()
+    {
+        Assert.Equal(SensitiveDataMasker.BodyTooLarge, SensitiveDataMasker.MaskJson(SensitiveDataMasker.BodyTooLarge));
+        Assert.Equal(SensitiveDataMasker.BodyNotJson, SensitiveDataMasker.MaskJson(SensitiveDataMasker.BodyNotJson));
+
+        var once = SensitiveDataMasker.MaskJson("""{"items":[{"password":"x"}],"phone":"13800138000"}""");
+        Assert.Equal(once, SensitiveDataMasker.MaskJson(once));
+    }
 }

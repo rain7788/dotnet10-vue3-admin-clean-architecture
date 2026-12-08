@@ -43,7 +43,7 @@ Log.Logger = new LoggerConfiguration()
 
 记录规则：
 
-- 只记录 JSON 正文，其他类型只记录 `[content-type 正文未记录]` 占位；请求体和响应体各最多记录 10KB。
+- 只记录 JSON 正文，其他类型只记录 `[非 JSON 正文未记录]` 占位；请求体最多记录 10KB，超过时记录 `[Content too large]`；响应体最多记录前 10KB，超出部分以 `... [truncated]` 结尾。
 - 响应正文边写边捕获，不改变响应流，不会把大响应整体缓存在内存中。
 - 正文和 Query 在**写入日志前**脱敏，数据库中不保存明文凭据。
 
@@ -55,7 +55,12 @@ Log.Logger = new LoggerConfiguration()
 | 以 `password`、`pwd`、`token`、`secret`、`apikey` 结尾的字段（如 `oldPassword`、`refreshToken`） | 完全替换为 `***` |
 | `phone`、`mobile` | 保留前 3 位和后 4 位 |
 
-字段名不区分大小写，嵌套对象和数组同样生效；JSON 解析失败时按正则兜底脱敏。
+字段名不区分大小写（转义写法如 `pass\u0077ord` 同样识别），嵌套对象和数组同样生效。
+
+脱敏按 JSON 词法逐个读取后重新输出，与接口一样允许注释和尾随逗号：
+
+- 被截断的 JSON（如超过 10KB 的响应）只保留已完整读取的部分，敏感字段的值即使只出现一半也不会输出。
+- 无法按 JSON 读取的正文无法可靠脱敏，整体记录为 `[无法解析的 JSON 正文未记录]`，不做正则兜底。
 
 ### 接口级控制
 

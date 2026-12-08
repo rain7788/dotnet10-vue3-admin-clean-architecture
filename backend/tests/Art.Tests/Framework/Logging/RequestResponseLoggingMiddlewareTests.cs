@@ -28,6 +28,31 @@ public class RequestResponseLoggingMiddlewareTests
     }
 
     [Fact]
+    public async Task JsonRequestWithComments_IsMaskedBeforeLogging()
+    {
+        var diagnostics = new RecordingDiagnosticContext();
+        var middleware = new RequestResponseLoggingMiddleware(_ => Task.CompletedTask, diagnostics);
+        var context = CreateContext("POST", """{"username":"u1","password":/* bypass */"secret-pwd"}""");
+
+        await middleware.Invoke(context);
+
+        Assert.DoesNotContain("secret-pwd", diagnostics.Get("Request"));
+        Assert.Contains("u1", diagnostics.Get("Request"));
+    }
+
+    [Fact]
+    public async Task MalformedJsonRequest_IsNotLogged()
+    {
+        var diagnostics = new RecordingDiagnosticContext();
+        var middleware = new RequestResponseLoggingMiddleware(_ => Task.CompletedTask, diagnostics);
+        var context = CreateContext("POST", """{password:"secret-pwd"}""");
+
+        await middleware.Invoke(context);
+
+        Assert.Equal(Art.Infra.Logging.SensitiveDataMasker.BodyUnreadable, diagnostics.Get("Request"));
+    }
+
+    [Fact]
     public async Task SkipBodyLoggingEndpoint_LogsNoBodies()
     {
         var diagnostics = new RecordingDiagnosticContext();
