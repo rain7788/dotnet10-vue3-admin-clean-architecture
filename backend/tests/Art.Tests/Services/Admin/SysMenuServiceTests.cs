@@ -1,4 +1,5 @@
 using Art.Core.Services.Admin.System;
+using Art.Domain.Constants;
 using Art.Domain.Enums;
 using Art.Domain.Exceptions;
 using Art.Tests.TestSupport;
@@ -103,5 +104,88 @@ public class SysMenuServiceTests
             scope.Menus.UpdatePermissionAsync(new UpdatePermissionRequest { MenuId = 123456, Name = "新增", Code = "system:x:add" }));
 
         Assert.Equal("所属菜单不存在", ex.Message);
+    }
+
+    [Fact]
+    public async Task UpdateMenu_NonSuperCannotRenameCodeToGainButtonPermission()
+    {
+        using var db = new TestDatabase();
+        var userMenu = db.AddMenu(PermissionCodes.UserPage);
+        db.AddPermission(userMenu.Id, PermissionCodes.UserDelete);
+        var actor = db.AddUserWithGrants("operator", PermissionCodes.MenuEdit, "dashboard");
+        await using (var context = db.CreateDbContext())
+        {
+            var dashboard = await context.SysMenu.SingleAsync(x => x.Code == "dashboard");
+            using var scope = new AdminScope(db, actor);
+
+            await Assert.ThrowsAsync<ForbiddenException>(() =>
+                scope.Menus.UpdateMenuAsync(new UpdateMenuRequest { Id = dashboard.Id, Code = PermissionCodes.UserDelete }));
+        }
+
+        using var verify = new AdminScope(db, actor);
+        Assert.False(await verify.Permission.HasAnyAsync([PermissionCodes.UserDelete]));
+        await using var check = db.CreateDbContext();
+        Assert.True(await check.SysMenu.AnyAsync(x => x.Code == "dashboard"));
+    }
+
+    [Fact]
+    public async Task UpdatePermission_NonSuperCannotRenameCodeToGainPagePermission()
+    {
+        using var db = new TestDatabase();
+        db.AddMenu(PermissionCodes.UserPage);
+        var actor = db.AddUserWithGrants("operator", PermissionCodes.MenuEdit, "system:report:export");
+        await using var context = db.CreateDbContext();
+        var export = await context.SysPermission.SingleAsync(x => x.Code == "system:report:export");
+        using var scope = new AdminScope(db, actor);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            scope.Menus.UpdatePermissionAsync(new UpdatePermissionRequest { Id = export.Id, Code = PermissionCodes.UserPage }));
+
+        Assert.False(await scope.Permission.HasAnyAsync([PermissionCodes.UserPage]));
+    }
+
+    [Fact]
+    public async Task UpdateMenu_NonSuperCanEditOtherFieldsWithUnchangedCode()
+    {
+        using var db = new TestDatabase();
+        var actor = db.AddUserWithGrants("operator", PermissionCodes.MenuEdit, "dashboard");
+        await using var context = db.CreateDbContext();
+        var dashboard = await context.SysMenu.SingleAsync(x => x.Code == "dashboard");
+        using var scope = new AdminScope(db, actor);
+
+        await scope.Menus.UpdateMenuAsync(new UpdateMenuRequest { Id = dashboard.Id, Code = "dashboard", Name = "工作台" });
+
+        await using var check = db.CreateDbContext();
+        Assert.Equal("工作台", (await check.SysMenu.SingleAsync(x => x.Id == dashboard.Id)).Name);
+    }
+
+    [Fact]
+    public async Task UpdateMenu_CodeMustNotCollideWithButtonCode()
+    {
+        using var db = new TestDatabase();
+        var admin = db.AddUser("admin", isSuper: true);
+        var userMenu = db.AddMenu(PermissionCodes.UserPage);
+        db.AddPermission(userMenu.Id, PermissionCodes.UserDelete);
+        using var scope = new AdminScope(db, admin);
+
+        var ex = await Assert.ThrowsAsync<BadRequestException>(() =>
+            scope.Menus.UpdateMenuAsync(new UpdateMenuRequest { Name = "伪装菜单", Code = PermissionCodes.UserDelete }));
+
+        Assert.Equal("编码已被按钮权限使用", ex.Message);
+    }
+
+    [Fact]
+    public async Task UpdatePermission_CodeMustNotCollideWithMenuCode()
+    {
+        using var db = new TestDatabase();
+        var admin = db.AddUser("admin", isSuper: true);
+        var userMenu = db.AddMenu(PermissionCodes.UserPage);
+        var button = db.AddPermission(userMenu.Id, PermissionCodes.UserDelete);
+        using var scope = new AdminScope(db, admin);
+
+        var ex = await Assert.ThrowsAsync<BadRequestException>(() =>
+            scope.Menus.UpdatePermissionAsync(new UpdatePermissionRequest { Id = button.Id, Code = PermissionCodes.UserPage }));
+
+        Assert.Equal("编码已被菜单使用", ex.Message);
     }
 }

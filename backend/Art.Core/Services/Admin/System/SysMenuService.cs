@@ -206,21 +206,15 @@ public class SysMenuService
             if (menu == null)
                 throw new BadRequestException("菜单不存在");
 
-            // 检查编码是否重复
-            if (!string.IsNullOrWhiteSpace(request.Code) &&
-                await _context.SysMenu.AnyAsync(x => x.Code == request.Code && x.Id != request.Id.Value))
-                throw new BadRequestException("菜单编码已存在");
+            if (request.Code != null && request.Code != menu.Code)
+                await EnsureCodeChangeAllowedAsync(request.Code, menuId: menu.Id);
         }
         else
         {
             if (string.IsNullOrWhiteSpace(request.Name))
                 throw new BadRequestException("菜单名称不能为空");
 
-            if (string.IsNullOrWhiteSpace(request.Code))
-                throw new BadRequestException("菜单编码不能为空");
-
-            if (await _context.SysMenu.AnyAsync(x => x.Code == request.Code))
-                throw new BadRequestException("菜单编码已存在");
+            await EnsureCodeAvailableAsync(request.Code, menuId: null);
 
             menu = new SysMenu();
             _context.Add(menu);
@@ -307,9 +301,8 @@ public class SysMenuService
             if (permission == null)
                 throw new BadRequestException("权限不存在");
 
-            if (!string.IsNullOrWhiteSpace(request.Code) &&
-                await _context.SysPermission.AnyAsync(x => x.Code == request.Code && x.Id != request.Id.Value))
-                throw new BadRequestException("权限编码已存在");
+            if (request.Code != null && request.Code != permission.Code)
+                await EnsureCodeChangeAllowedAsync(request.Code, permissionId: permission.Id);
         }
         else
         {
@@ -319,11 +312,7 @@ public class SysMenuService
             if (string.IsNullOrWhiteSpace(request.Name))
                 throw new BadRequestException("权限名称不能为空");
 
-            if (string.IsNullOrWhiteSpace(request.Code))
-                throw new BadRequestException("权限编码不能为空");
-
-            if (await _context.SysPermission.AnyAsync(x => x.Code == request.Code))
-                throw new BadRequestException("权限编码已存在");
+            await EnsureCodeAvailableAsync(request.Code, permissionId: null);
 
             permission = new SysPermission();
             _context.Add(permission);
@@ -365,6 +354,34 @@ public class SysMenuService
     }
 
     #region 私有方法
+
+    /// <summary>
+    /// 修改已有菜单/按钮的编码：编码就是后端授权标识，改名会让所有已分配该项的角色获得新的权限，
+    /// 因此只允许超级管理员操作
+    /// </summary>
+    private async Task EnsureCodeChangeAllowedAsync(string code, long? menuId = null, long? permissionId = null)
+    {
+        if (!_user.IsSuper)
+            throw new ForbiddenException("只有超级管理员可以修改权限编码");
+
+        await EnsureCodeAvailableAsync(code, menuId, permissionId);
+    }
+
+    /// <summary>
+    /// 页面编码（sys_menu.code）与按钮编码（sys_permission.code）合并为同一个权限标识集合，
+    /// 必须跨两张表唯一，否则菜单可以借用按钮的编码获得按钮权限，反之亦然
+    /// </summary>
+    private async Task EnsureCodeAvailableAsync(string? code, long? menuId = null, long? permissionId = null)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+            throw new BadRequestException("编码不能为空");
+
+        if (await _context.SysMenu.AnyAsync(x => x.Code == code && (menuId == null || x.Id != menuId)))
+            throw new BadRequestException("编码已被菜单使用");
+
+        if (await _context.SysPermission.AnyAsync(x => x.Code == code && (permissionId == null || x.Id != permissionId)))
+            throw new BadRequestException("编码已被按钮权限使用");
+    }
 
     /// <summary>
     /// 校验上级菜单：必须存在，且不能是自身或自身的子孙菜单（否则菜单树会形成环）
