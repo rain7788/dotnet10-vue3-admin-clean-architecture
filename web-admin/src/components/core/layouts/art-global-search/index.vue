@@ -11,30 +11,72 @@
           </div>
         </template>
       </ElInput>
-      <ElScrollbar class="mt-5" max-height="370px" ref="searchResultScrollbar" always>
+      <ElScrollbar class="mt-3.5" max-height="370px" ref="searchResultScrollbar" always>
         <div class="result w-full" v-show="searchResult.length">
-          <div class="box !mt-0 c-p text-base leading-none" v-for="(item, index) in searchResult" :key="index">
-            <div class="mt-2 h-12 flex-cb rounded-custom-sm bg-g-200/80 px-4 text-sm text-g-700"
-              :class="isHighlighted(index) ? 'highlighted !bg-theme/70 !text-white' : ''" @click="searchGoPage(item)"
-              @mouseenter="highlightOnHover(index)">
-              {{ formatMenuTitle(item.meta.title) }}
-              <ArtSvgIcon v-show="isHighlighted(index)" icon="ri:corner-down-left-line" />
+          <div
+            class="box !mt-0 c-p text-base leading-none"
+            v-for="(item, index) in searchResult"
+            :key="index"
+          >
+            <div
+              class="search-item mt-1.5 h-11 flex-cb rounded-[10px] px-3.5 text-sm text-g-800 transition-colors"
+              :class="isHighlighted(index) ? 'highlighted' : ''"
+              @click="searchGoPage(item)"
+              @mouseenter="highlightOnHover(index)"
+            >
+              <div class="flex-c gap-2.5 min-w-0">
+                <ArtSvgIcon
+                  :icon="item.meta?.icon || 'ri:file-list-line'"
+                  class="text-base shrink-0 text-g-500 search-item-icon"
+                />
+                <span class="font-medium truncate">{{ formatMenuTitle(item.meta.title) }}</span>
+              </div>
+              <div class="flex-c gap-2 shrink-0 ml-3">
+                <span class="art-mono text-xs text-g-500 max-sm:hidden">{{ item.path }}</span>
+                <ArtSvgIcon
+                  v-show="isHighlighted(index)"
+                  icon="ri:corner-down-left-line"
+                  class="text-sm text-theme"
+                />
+              </div>
             </div>
           </div>
         </div>
 
+        <div
+          v-show="searchVal && searchResult.length === 0"
+          class="flex flex-col items-center justify-center py-10 text-g-500"
+        >
+          <ArtSvgIcon icon="ri:search-eye-line" class="text-3xl mb-2 opacity-60" />
+          <p class="text-xs">未找到匹配页面</p>
+        </div>
+
         <div v-show="!searchVal && searchResult.length === 0 && historyResult.length > 0">
-          <p class="text-xs text-g-500">{{ $t('search.historyTitle') }}</p>
+          <p class="px-1 text-xs font-medium text-g-500">{{ $t('search.historyTitle') }}</p>
           <div class="mt-1.5 w-full">
-            <div class="box mt-2 h-12 c-p flex-cb rounded-custom-sm bg-g-200/80 px-4 text-sm text-g-800"
-              v-for="(item, index) in historyResult" :key="index" :class="historyHIndex === index
-                ? 'highlighted !bg-theme/70 !text-white [&_.selected-icon]:!text-white'
-                : ''
-                " @click="searchGoPage(item)" @mouseenter="highlightOnHoverHistory(index)">
-              {{ formatMenuTitle(item.meta.title) }}
-              <div class="size-5 selected-icon select-none rounded-full text-g-500 flex-cc c-p"
-                @click.stop="deleteHistory(index)">
-                <ArtSvgIcon icon="ri:close-large-fill" class="text-xs" />
+            <div
+              class="search-item box mt-1.5 h-11 c-p flex-cb rounded-[10px] px-3.5 text-sm text-g-800 transition-colors"
+              v-for="(item, index) in historyResult"
+              :key="index"
+              :class="historyHIndex === index ? 'highlighted' : ''"
+              @click="searchGoPage(item)"
+              @mouseenter="highlightOnHoverHistory(index)"
+            >
+              <div class="flex-c gap-2.5 min-w-0">
+                <ArtSvgIcon
+                  :icon="item.meta?.icon || 'ri:history-line'"
+                  class="text-base shrink-0 text-g-500 search-item-icon"
+                />
+                <span class="font-medium truncate">{{ formatMenuTitle(item.meta.title) }}</span>
+              </div>
+              <div class="flex-c gap-2 shrink-0 ml-3">
+                <span class="art-mono text-xs text-g-500 max-sm:hidden">{{ item.path }}</span>
+                <div
+                  class="size-5 selected-icon select-none rounded-full text-g-500 hover:bg-g-300/60 flex-cc c-p"
+                  @click.stop="deleteHistory(index)"
+                >
+                  <ArtSvgIcon icon="ri:close-large-fill" class="text-xs" />
+                </div>
               </div>
             </div>
           </div>
@@ -337,50 +379,65 @@ const highlightOnHoverHistory = (index: number) => {
 }
 </script>
 <style lang="scss" scoped>
-.layout-search {
-  :deep(.search-modal) {
-    background-color: rgb(0 0 0 / 20%);
-  }
-
-  :deep(.el-dialog__body) {
-    padding: 5px 0 0 !important;
-  }
-
-  :deep(.el-dialog__header) {
-    padding: 0;
-  }
-
-  .el-input {
-    :deep(.el-input__wrapper) {
-      background-color: var(--art-gray-200);
-      border: 1px solid var(--default-border-dashed);
-      border-radius: calc(var(--custom-radius) / 2 + 2px) !important;
-      box-shadow: none;
+  .layout-search {
+    :deep(.search-modal) {
+      background-color: rgb(8 13 23 / 32%);
+      backdrop-filter: blur(5px);
     }
 
-    :deep(.el-input__inner) {
-      color: var(--art-gray-800) !important;
+    :deep(.el-dialog) {
+      background-color: var(--default-box-color);
+      border: 1px solid var(--art-card-border);
+      border-radius: 16px !important;
+      box-shadow: var(--art-popover-shadow);
+    }
+
+    :deep(.el-dialog__body) {
+      padding: 6px 0 0 !important;
+    }
+
+    :deep(.el-dialog__header) {
+      padding: 0;
+    }
+
+    .el-input {
+      :deep(.el-input__wrapper) {
+        background-color: var(--art-surface-subtle);
+        border: 1px solid var(--default-border);
+        border-radius: 10px !important;
+        box-shadow: none;
+      }
+
+      :deep(.el-input__inner) {
+        color: var(--art-gray-900) !important;
+      }
+    }
+
+    .search-item {
+      border: 1px solid transparent;
+
+      &:hover {
+        background-color: var(--art-hover-color);
+      }
+
+      &.highlighted {
+        color: var(--theme-color);
+        background-color: var(--art-active-color);
+        border-color: color-mix(in srgb, var(--theme-color) 24%, transparent);
+
+        .search-item-icon {
+          color: var(--theme-color);
+        }
+      }
     }
   }
-}
 
-.dark .layout-search {
-  .el-input {
-    :deep(.el-input__wrapper) {
-      background-color: #333;
-      border: 1px solid #4c4d50;
+  .dark .layout-search {
+    :deep(.search-modal) {
+      background-color: rgb(4 8 16 / 58%);
+      backdrop-filter: blur(6px);
     }
   }
-
-  :deep(.search-modal) {
-    background-color: rgb(23 23 26 / 60%);
-    backdrop-filter: none;
-  }
-
-  :deep(.el-dialog) {
-    background-color: #252526;
-  }
-}
 </style>
 
 <style scoped>

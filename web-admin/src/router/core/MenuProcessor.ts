@@ -198,8 +198,6 @@ export class MenuProcessor {
     menuList.forEach((route) => {
       if (!route.children?.length) return
 
-      const parentName = String(route.name || route.path || '未知路由')
-
       route.children.forEach((child) => {
         const childPath = child.path || ''
 

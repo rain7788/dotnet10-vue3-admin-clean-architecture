@@ -83,26 +83,26 @@ const appConfig: SystemConfig = {
   themeList: [
     {
       theme: MenuThemeEnum.DESIGN,
-      background: '#FFFFFF',
-      systemNameColor: 'var(--art-gray-800)',
-      iconColor: '#6B6B6B',
-      textColor: '#29343D',
+      background: 'var(--art-shell-bg)',
+      systemNameColor: 'var(--art-gray-900)',
+      iconColor: '#64748B',
+      textColor: '#334155',
       img: configImages.menuStyles.design
     },
     {
       theme: MenuThemeEnum.DARK,
-      background: '#191A23',
-      systemNameColor: '#D9DADB',
-      iconColor: '#BABBBD',
-      textColor: '#BABBBD',
+      background: '#0E1525',
+      systemNameColor: '#E2E8F0',
+      iconColor: '#94A3B8',
+      textColor: '#CBD5E1',
       img: configImages.menuStyles.dark
     },
     {
       theme: MenuThemeEnum.LIGHT,
-      background: '#ffffff',
-      systemNameColor: 'var(--art-gray-800)',
-      iconColor: '#6B6B6B',
-      textColor: '#29343D',
+      background: '#FFFFFF',
+      systemNameColor: 'var(--art-gray-900)',
+      iconColor: '#64748B',
+      textColor: '#334155',
       img: configImages.menuStyles.light
     }
   ],
@@ -110,21 +110,21 @@ const appConfig: SystemConfig = {
   darkMenuStyles: [
     {
       theme: MenuThemeEnum.DARK,
-      background: 'var(--default-box-color)',
-      systemNameColor: '#DDDDDD',
-      iconColor: '#BABBBD',
-      textColor: 'rgba(#FFFFFF, 0.7)'
+      background: 'var(--art-shell-bg)',
+      systemNameColor: '#F1F5F9',
+      iconColor: '#94A3B8',
+      textColor: 'rgba(241, 245, 249, 0.78)'
     }
   ],
-  // 系统主色
+  // 系统主色（默认 Precision Cobalt，与官网视觉体系保持一致）
   systemMainColor: [
-    '#5D87FF',
-    '#B48DF3',
-    '#1D84FF',
-    '#60C041',
-    '#38C0FC',
-    '#F9901F',
-    '#FF80C8'
+    '#2563EB',
+    '#0284C7',
+    '#6366F1',
+    '#10B981',
+    '#0EA5E9',
+    '#F59E0B',
+    '#EC4899'
   ] as const,
   // 快速入口配置
   fastEnter: fastEnterConfig,

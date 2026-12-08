@@ -11,17 +11,19 @@ import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 import tailwindcss from '@tailwindcss/vite'
 // import { visualizer } from 'rollup-plugin-visualizer'
 
-export default ({ mode }: { mode: string }) => {
+export default ({ mode, command }: { mode: string; command: string }) => {
   const root = process.cwd()
   const env = loadEnv(mode, root)
   const { VITE_VERSION, VITE_PORT, VITE_BASE_URL, VITE_API_URL, VITE_API_PROXY_URL } = env
+  const buildId = command === 'build' ? `${VITE_VERSION}-${Date.now().toString(36)}` : 'dev'
 
   console.log(`🚀 API_URL = ${VITE_API_URL}`)
   console.log(`🚀 VERSION = ${VITE_VERSION}`)
 
   return defineConfig({
     define: {
-      __APP_VERSION__: JSON.stringify(VITE_VERSION)
+      __APP_VERSION__: JSON.stringify(VITE_VERSION),
+      __APP_BUILD_ID__: JSON.stringify(buildId)
     },
     base: VITE_BASE_URL,
     server: {
@@ -104,7 +106,22 @@ export default ({ mode }: { mode: string }) => {
         threshold: 10240, // 只有大小大于该值的资源会被处理 10240B = 10KB
         deleteOriginFile: false // 压缩后是否删除原文件
       }),
-      vueDevTools()
+      vueDevTools(),
+      // 生产构建产出 version.json，供未刷新页面的旧标签页检测新版本发布
+      {
+        name: 'art-emit-version-manifest',
+        apply: 'build',
+        generateBundle() {
+          this.emitFile({
+            type: 'asset',
+            fileName: 'version.json',
+            source: JSON.stringify({
+              version: VITE_VERSION,
+              buildId
+            })
+          })
+        }
+      }
       // 打包分析
       // visualizer({
       //   open: true,

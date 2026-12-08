@@ -3,23 +3,16 @@
 :root {
   // 系统主色
   --main-color: var(--el-color-primary);
-  --el-color-white: white !important;
-  --el-color-black: white !important;
-  // 输入框边框颜色
-  // --el-border-color: #E4E4E7 !important; // DCDFE6
-  // 按钮粗度
-  --el-font-weight-primary: 400 !important;
-
-  --el-component-custom-height: 36px !important;
-
+  --el-color-white: #ffffff !important;
+  --el-font-weight-primary: 500 !important;
+  --el-component-custom-height: 32px !important;
   --el-component-size: var(--el-component-custom-height) !important;
 
-  // 边框、按钮圆角...
-  --el-border-radius-base: calc(var(--custom-radius) / 3 + 2px) !important;
-
-  --el-border-radius-small: calc(var(--custom-radius) / 3 + 4px) !important;
-  --el-messagebox-border-radius: calc(var(--custom-radius) / 3 + 4px) !important;
-  --el-popover-border-radius: calc(var(--custom-radius) / 3 + 4px) !important;
+  // 边框、按钮圆角（精修至 macOS 桌面应用比例）
+  --el-border-radius-base: 8px !important;
+  --el-border-radius-small: 7px !important;
+  --el-messagebox-border-radius: 14px !important;
+  --el-popover-border-radius: 12px !important;
 
   .region .el-radio-button__original-radio:checked + .el-radio-button__inner {
     color: var(--theme-color);
@@ -42,31 +35,27 @@ html.dark .el-card {
   --el-card-bg-color: var(--default-box-color) !important;
 }
 
-// 修改 el-pagination 大小
+// 修改 el-pagination 大小（轻巧 28px 原生比例）
 .el-pagination--default {
   & {
-    --el-pagination-button-width: 32px !important;
+    --el-pagination-button-width: 28px !important;
     --el-pagination-button-height: var(--el-pagination-button-width) !important;
-  }
-
-  @media (max-width: 1180px) {
-    & {
-      --el-pagination-button-width: 28px !important;
-    }
+    --el-pagination-font-size: 12.5px !important;
   }
 
   .el-select--default .el-select__wrapper {
-    min-height: var(--el-pagination-button-width) !important;
+    min-height: 28px !important;
+    font-size: 12.5px !important;
   }
 
   .el-pagination__jump .el-input {
-    height: var(--el-pagination-button-width) !important;
+    height: 28px !important;
   }
 }
 
 .el-pager li {
-  padding: 0 10px !important;
-  // border: 1px solid red !important;
+  min-width: 28px !important;
+  padding: 0 6px !important;
 }
 
 // 优化菜单折叠展开动画（提升动画流畅度）
@@ -112,20 +101,51 @@ html.dark .el-card {
   border-radius: 6px;
 }
 
-.el-popover {
+.el-popover,
+.el-popover.el-popper {
   min-width: 80px;
+  background-color: var(--default-box-color) !important;
   border-radius: var(--el-border-radius-small) !important;
+  border: 1px solid var(--art-card-border) !important;
+  box-shadow: var(--art-popover-shadow) !important;
+}
+
+.dark .el-popover,
+.dark .el-popover.el-popper {
+  background-color: #131c2e !important;
+}
+
+.el-overlay {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 .el-dialog {
-  border-radius: 100px !important;
-  border-radius: calc(var(--custom-radius) / 1.2 + 2px) !important;
+  border-radius: 14px !important;
+  border: 1px solid var(--art-card-border) !important;
+  box-shadow: var(--art-popover-shadow) !important;
   overflow: hidden;
+}
+
+.el-drawer {
+  border-left: 1px solid var(--art-card-border) !important;
+  box-shadow: var(--art-popover-shadow) !important;
+  overflow: hidden !important;
+
+  &.rtl {
+    border-radius: 16px 0 0 16px !important;
+  }
+
+  &.ltr {
+    border-radius: 0 16px 16px 0 !important;
+  }
 }
 
 .el-dialog__header {
   .el-dialog__title {
     font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
 }
 
@@ -175,8 +195,9 @@ html.dark .el-card {
 // 修改 el-dropdown 样式
 .el-dropdown-menu {
   padding: 6px !important;
-  border-radius: 10px !important;
-  border: none !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--art-card-border) !important;
+  box-shadow: var(--art-popover-shadow) !important;
 
   .el-dropdown-menu__item {
     padding: 6px 16px !important;
@@ -231,8 +252,55 @@ html.dark .el-card {
   }
 }
 
-// 修改el-button样式
+// 修改 el-button 样式（精巧 32px 高度 + 区分主次层级 + 按压微缩反馈）
 .el-button {
+  font-size: 13px !important;
+  transition:
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.12s cubic-bezier(0.22, 1, 0.36, 1) !important;
+
+  &.el-button--default {
+    padding: 0 13px !important;
+  }
+
+  &:active:not(.is-disabled):not(.is-link):not(.el-button--text) {
+    transform: scale(0.98);
+  }
+
+  &:not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(
+      .el-button--danger
+    ):not(.el-button--info):not(.is-text):not(.is-link) {
+    color: var(--art-gray-700);
+    background-color: var(--default-box-color);
+    border-color: var(--default-border-dashed);
+
+    &:hover,
+    &:focus-visible {
+      color: var(--art-gray-900);
+      background-color: var(--art-surface-subtle);
+      border-color: var(--art-gray-400);
+    }
+  }
+
+  &.el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
+    --el-button-hover-bg-color: var(--el-color-primary-dark-1);
+    --el-button-hover-border-color: var(--el-color-primary-dark-1);
+    --el-button-active-bg-color: var(--el-color-primary-dark-2);
+    --el-button-active-border-color: var(--el-color-primary-dark-2);
+    box-shadow:
+      0 1px 2px rgba(37, 99, 235, 0.24),
+      inset 0 1px 0 rgba(255, 255, 255, 0.16);
+
+    &:hover {
+      box-shadow:
+        0 4px 12px rgba(37, 99, 235, 0.28),
+        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    }
+  }
+
   &.el-button--text {
     background-color: transparent !important;
     padding: 0 !important;
@@ -243,13 +311,66 @@ html.dark .el-card {
   }
 }
 
-// 修改el-tag样式
+// macOS 原生分段胶囊控制器样式（柔和灰槽 + 纯白悬浮滑块，彻底去除刺眼大蓝块）
+.el-segmented {
+  --el-segmented-bg-color: var(--art-shell-bg);
+  --el-segmented-item-selected-bg-color: var(--default-box-color);
+  --el-segmented-item-selected-color: var(--art-gray-900);
+  --el-segmented-color: var(--art-gray-600);
+  --el-border-radius-base: 8px;
+  height: 32px !important;
+  min-height: 32px !important;
+  padding: 3px !important;
+  background-color: var(--art-shell-bg) !important;
+  border: 1px solid var(--art-card-border);
+
+  .el-segmented__item {
+    min-height: 24px !important;
+    padding: 0 11px !important;
+    font-size: 12.5px !important;
+    border-radius: 6px !important;
+  }
+
+  .el-segmented__item-selected {
+    background-color: var(--default-box-color) !important;
+    border-radius: 6px !important;
+    box-shadow:
+      0 1px 3px rgba(15, 23, 42, 0.09),
+      0 0 0 1px var(--art-card-border) !important;
+  }
+
+  .el-segmented__item.is-selected {
+    font-weight: 600;
+    color: var(--art-gray-900) !important;
+  }
+}
+
+.dark .el-segmented {
+  --el-segmented-bg-color: var(--art-gray-100);
+  --el-segmented-item-selected-bg-color: var(--art-surface-subtle);
+  --el-segmented-item-selected-color: var(--art-gray-900);
+  background-color: var(--art-gray-100) !important;
+
+  .el-segmented__item-selected {
+    background-color: var(--art-surface-subtle) !important;
+  }
+}
+
+// 修改 el-tag 样式（克制低饱和胶囊）
 .el-tag {
+  font-size: 12px !important;
   font-weight: 500;
+  border-radius: 999px !important;
   transition: all 0s !important;
 
   &.el-tag--default {
-    height: 26px !important;
+    height: 24px !important;
+    padding: 0 9px !important;
+  }
+
+  &.el-tag--small {
+    height: 22px !important;
+    padding: 0 8px !important;
   }
 }
 
@@ -366,10 +487,10 @@ html.dark .el-card {
   border-radius: 10px !important;
 }
 
-// 修改 dialog 动画
+// 修改 dialog 动画（macOS 轻盈克制弹出）
 .dialog-fade-enter-active {
   .el-dialog:not(.is-draggable) {
-    animation: dialog-open 0.3s cubic-bezier(0.32, 0.14, 0.15, 0.86);
+    animation: dialog-open 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 
     // 修复 el-dialog 动画后宽度不自适应问题
     .el-select__selected-item {
@@ -379,34 +500,34 @@ html.dark .el-card {
 }
 
 .dialog-fade-leave-active {
-  animation: fade-out 0.2s linear;
+  animation: fade-out 0.16s ease;
 
   .el-dialog:not(.is-draggable) {
-    animation: dialog-close 0.5s;
+    animation: dialog-close 0.16s ease;
   }
 }
 
 @keyframes dialog-open {
   0% {
     opacity: 0;
-    transform: scale(0.2);
+    transform: translateY(6px) scale(0.97);
   }
 
   100% {
     opacity: 1;
-    transform: scale(1);
+    transform: translateY(0) scale(1);
   }
 }
 
 @keyframes dialog-close {
   0% {
     opacity: 1;
-    transform: scale(1);
+    transform: translateY(0) scale(1);
   }
 
   100% {
     opacity: 0;
-    transform: scale(0.2);
+    transform: translateY(4px) scale(0.97);
   }
 }
 

@@ -78,6 +78,7 @@
               <ElButton
                 v-if="showSearch"
                 type="primary"
+                plain
                 class="search-button"
                 @click="handleSearch"
                 v-ripple

@@ -5,14 +5,16 @@
       <slot name="left"></slot>
     </div>
 
-    <div class="flex-c md:justify-end max-md:mt-3 max-sm:!hidden">
+    <div
+      class="table-toolbar-group flex-c md:justify-end max-md:mt-3 max-sm:!hidden p-0.5 rounded-[9px] border border-[var(--art-card-border)] bg-[var(--art-surface-subtle)]"
+    >
       <div
         v-if="showSearchBar != null"
         class="button"
         @click="search"
-        :class="showSearchBar ? 'active !bg-theme hover:!bg-theme/80' : ''"
+        :class="showSearchBar ? 'is-active' : ''"
       >
-        <ArtSvgIcon icon="ri:search-line" :class="showSearchBar ? 'text-white' : 'text-g-700'" />
+        <ArtSvgIcon icon="ri:search-line" />
       </div>
       <div
         v-if="shouldShow('refresh')"
@@ -322,18 +324,21 @@
   @reference '@styles/core/tailwind.css';
 
   .button {
-    @apply ml-2 
-    size-8 
-    flex 
-    items-center 
-    justify-center 
-    cursor-pointer 
-    rounded-md 
-    bg-g-300/55
-    dark:bg-g-300/40
-    text-g-700  
-    hover:bg-g-300 
-    md:ml-0 
-    md:mr-2.5;
+    @apply size-7
+      flex
+      items-center
+      justify-center
+      cursor-pointer
+      rounded-[7px]
+      text-[15px]
+      text-g-600
+      transition-all
+      duration-150
+      hover:text-g-900
+      hover:bg-box;
+
+    &.is-active {
+      @apply text-theme bg-box shadow-[0_1px_2px_rgba(15,23,42,0.08)];
+    }
   }
 </style>

@@ -126,9 +126,16 @@ export function useTheme() {
 /**
  * 初始化主题系统
  */
+const LEGACY_DEFAULT_THEME_COLOR = '#5D87FF'
+
 export function initializeTheme() {
   const settingStore = useSettingStore()
   const prefersDark = usePreferredDark()
+
+  // 平滑迁移旧版默认主题色到新版 Cobalt 主色，保留用户手动选过的其它主题色
+  if (settingStore.systemThemeColor?.toUpperCase() === LEGACY_DEFAULT_THEME_COLOR) {
+    settingStore.systemThemeColor = AppConfig.systemMainColor[0]
+  }
 
   // 根据系统偏好应用主题
   const applyThemeByMode = () => {

@@ -66,7 +66,6 @@ import { ApiStatus } from '@/utils/http/status'
 import { useUserStore } from '@/store/modules/user'
 import EmojiText from '@/utils/ui/emojo'
 import { PageModeEnum } from '@/enums/formEnum'
-import axios from 'axios'
 import { useCommon } from '@/hooks/core/useCommon'
 import { fetchGetArticleTypes, fetchGetArticleDetail } from '@/api/article'
 
@@ -80,15 +79,6 @@ interface ArticleType {
 interface UploadResponse {
   data: {
     url: string
-  }
-}
-
-interface ArticleDetailResponse {
-  code: number
-  data: {
-    title: string
-    blog_class: string
-    html_content: string
   }
 }
 

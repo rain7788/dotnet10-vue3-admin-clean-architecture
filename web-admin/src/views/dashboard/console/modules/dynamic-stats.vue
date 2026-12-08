@@ -7,10 +7,10 @@
       </div>
     </div>
 
-    <div class="h-9/10 mt-2 overflow-hidden">
+    <div class="h-[calc(100%-54px)] mt-2 overflow-hidden">
       <ElScrollbar>
         <div
-          class="h-17.5 leading-17.5 border-b border-g-300 text-sm overflow-hidden last:border-b-0"
+          class="py-3.5 leading-6 border-b border-[var(--art-card-border)] text-sm last:border-b-0"
           v-for="(item, index) in list"
           :key="index"
         >
@@ -35,16 +35,6 @@
    * 记录用户的关注、发文、提问、兑换等各类活动
    */
   const list = reactive<DynamicItem[]>([
-    {
-      username: '中小鱼',
-      type: '关注了',
-      target: '誶誶淰'
-    },
-    {
-      username: '何小荷',
-      type: '发表文章',
-      target: 'Vue3 + Typescript + Vite 项目实战笔记'
-    },
     {
       username: '中小鱼',
       type: '关注了',

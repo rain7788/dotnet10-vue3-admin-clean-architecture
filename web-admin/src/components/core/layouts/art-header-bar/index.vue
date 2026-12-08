@@ -1,14 +1,11 @@
-<!-- 顶部栏 -->
+<!-- 顶部栏（C1 · macOS 统一毛玻璃标题栏） -->
 <template>
-  <div class="w-full bg-[var(--default-bg-color)]" :class="[
-    tabStyle === 'tab-card' || tabStyle === 'tab-google' ? 'mb-5 max-sm:mb-3 !bg-box' : ''
-  ]">
-    <div class="relative box-border flex-b h-15 leading-15 select-none" :class="[
-      tabStyle === 'tab-card' || tabStyle === 'tab-google'
-        ? 'border-b border-[var(--art-card-border)]'
-        : ''
-    ]">
-      <div class="flex-c flex-1 min-w-0 leading-15" style="display: flex">
+  <div
+    class="art-titlebar-shell w-full backdrop-blur-md bg-[var(--art-glass-bg)] border-b border-[var(--art-card-border)]"
+    :class="[tabStyle === 'tab-card' || tabStyle === 'tab-google' ? 'mb-1' : '']"
+  >
+    <div class="relative box-border flex-b h-[52px] leading-[52px] select-none pr-1">
+      <div class="flex-c flex-1 min-w-0 leading-[52px]" style="display: flex">
         <!-- 系统信息  -->
         <div class="flex-c c-p" @click="toHome" v-if="isTopMenu">
           <ArtLogo class="pl-4.5" />
@@ -36,18 +33,24 @@
       </div>
 
       <div class="flex-c gap-2.5">
-        <!-- 搜索 -->
-        <div v-if="shouldShowGlobalSearch"
-          class="flex-cb w-40 h-9 px-2.5 c-p border border-g-400 rounded-custom-sm max-md:!hidden"
-          @click="openSearchDialog">
+        <!-- 搜索（macOS 药丸命令栏） -->
+        <div
+          v-if="shouldShowGlobalSearch"
+          class="flex-cb w-48 h-8.5 px-3 c-p bg-[var(--art-surface-subtle)] border border-[var(--default-border)] hover:border-theme/45 rounded-full transition-colors duration-200 max-md:!hidden"
+          @click="openSearchDialog"
+        >
           <div class="flex-c">
             <ArtSvgIcon icon="ri:search-line" class="text-sm text-g-500" />
-            <span class="ml-1 text-xs font-normal text-g-500">{{ $t('topBar.search.title') }}</span>
+            <span class="ml-1.5 text-xs font-normal text-g-500">{{
+              $t('topBar.search.title')
+            }}</span>
           </div>
-          <div class="flex-c h-5 px-1.5 text-g-500/80 border border-g-400 rounded">
-            <ArtSvgIcon v-if="isWindows" icon="ri:keyboard-box-line" class="text-sm" />
-            <ArtSvgIcon v-else icon="ri:command-fill" class="text-xs" />
-            <span class="ml-0.5 text-xs">k</span>
+          <div
+            class="flex-c h-5 px-1.5 text-g-500/90 bg-box border border-[var(--default-border)] rounded-full"
+          >
+            <ArtSvgIcon v-if="isWindows" icon="ri:keyboard-box-line" class="text-xs" />
+            <ArtSvgIcon v-else icon="ri:command-fill" class="text-[11px]" />
+            <span class="art-mono ml-0.5 text-[11px]">K</span>
           </div>
         </div>
 

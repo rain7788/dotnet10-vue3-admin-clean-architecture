@@ -1,9 +1,13 @@
 <!-- 标签页 -->
 <template>
-  <div v-if="showWorkTab" class="box-border flex-b w-full px-5 mb-3 select-none max-sm:px-[15px]" :class="[
-    tabStyle === 'tab-card' ? 'py-1 border-b border-[var(--art-card-border)]' : '',
-    tabStyle === 'tab-google' ? 'pt-1 pb-0 border-b border-[var(--art-card-border)]' : ''
-  ]">
+  <div
+    v-if="showWorkTab"
+    class="box-border flex-b w-full px-5 py-1.5 select-none max-sm:px-[15px]"
+    :class="[
+      tabStyle === 'tab-card' ? 'border-t border-[var(--art-card-border)]' : '',
+      tabStyle === 'tab-google' ? 'pt-1 pb-0 border-t border-[var(--art-card-border)]' : ''
+    ]"
+  >
     <div class="flex-1 min-w-0 overflow-hidden" ref="scrollRef">
       <ul class="float-left whitespace-nowrap !bg-transparent flex" :class="[tabStyle === 'tab-google' ? 'pl-1' : '']"
         ref="tabsRef" :style="{

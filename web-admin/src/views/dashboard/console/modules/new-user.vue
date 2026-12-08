@@ -1,11 +1,11 @@
 <template>
   <div class="art-card p-5 h-128 overflow-hidden mb-5 max-sm:mb-4">
-    <div class="art-card-header">
+    <div class="art-card-header flex-wrap items-center gap-2 !pr-0">
       <div class="title">
         <h4>新用户</h4>
         <p>这个月增长<span class="text-success">+20%</span></p>
       </div>
-      <ElRadioGroup v-model="radio2">
+      <ElRadioGroup v-model="radio2" class="shrink-0 whitespace-nowrap">
         <ElRadioButton value="本月" label="本月"></ElRadioButton>
         <ElRadioButton value="上月" label="上月"></ElRadioButton>
         <ElRadioButton value="今年" label="今年"></ElRadioButton>

@@ -42,7 +42,13 @@ import { useSettingStore } from '@/store/modules/setting'
 import { useUserStore } from '@/store/modules/user'
 import { useMenuStore } from '@/store/modules/menu'
 import { setWorktab } from '@/utils/navigation'
-import { setPageTitle } from '@/utils/router'
+import {
+  setPageTitle,
+  setPendingNavigationPath,
+  hasNewBuildAvailable,
+  checkForAppUpdate,
+  reloadForAppUpdate
+} from '@/utils/router'
 import { RoutesAlias } from '../routesAlias'
 import { staticRoutes } from '../routes/staticRoutes'
 import { loadingService } from '@/utils/ui'
@@ -68,6 +74,9 @@ let routeInitFailed = false
 
 // 路由初始化进行中标记，防止并发请求
 let routeInitInProgress = false
+
+// 延迟重置路由状态的定时器句柄（登录成功时必须取消，防止误清已注册的动态路由）
+let resetRouterTimer: ReturnType<typeof setTimeout> | null = null
 
 /**
  * 获取 pendingLoading 状态
@@ -96,6 +105,25 @@ export function getRouteInitFailed(): boolean {
 export function resetRouteInitState(): void {
   routeInitFailed = false
   routeInitInProgress = false
+}
+
+/**
+ * 取消尚未执行的延迟路由重置定时器
+ */
+export function cancelResetRouterState(): void {
+  if (resetRouterTimer !== null) {
+    clearTimeout(resetRouterTimer)
+    resetRouterTimer = null
+  }
+}
+
+/**
+ * 路由加载异常且未触发页面重载时，清理进度条、全屏 loading 与挂起目标路径
+ */
+export function cleanupRouteErrorState(): void {
+  setPendingNavigationPath(undefined)
+  NProgress.done()
+  closeLoading()
 }
 
 /**
@@ -145,6 +173,21 @@ async function handleRouteGuard(
 ): Promise<void> {
   const settingStore = useSettingStore()
   const userStore = useUserStore()
+
+  // 记录本次导航目标，确保 vite:preloadError / ComponentLoader 刷新时直达用户点击的页面
+  setPendingNavigationPath(to.fullPath)
+
+  // 已检测到前端发布新版本：在应用内切换路由/点击菜单时无缝重载并直达目标路由
+  if (hasNewBuildAvailable() && from.matched.length > 0) {
+    await nextTick()
+    if (reloadForAppUpdate(to.fullPath)) {
+      next(false)
+      return
+    }
+  } else {
+    // 后台静默检查新版本（节流 60s，不阻塞本次跳转）
+    void checkForAppUpdate()
+  }
 
   // 启动进度条
   if (settingStore.showNprogress) {
@@ -211,8 +254,8 @@ function handleLoginStatus(
     return true
   }
 
-  // 未登录且访问需要权限的页面，跳转到登录页并携带 redirect 参数
-  userStore.logOut()
+  // 未登录且访问需要权限的页面，清理状态并跳转到登录页（由 next 统一跳转，避免与 logOut 重复 push）
+  userStore.logOut({ redirect: false })
   next({
     name: 'Login',
     query: { redirect: to.fullPath }
@@ -226,8 +269,12 @@ function handleLoginStatus(
 function isStaticRoute(path: string): boolean {
   const checkRoute = (routes: any[], targetPath: string): boolean => {
     return routes.some((route) => {
-      // 处理动态路由参数匹配
       const routePath = route.path
+      // 跳过 404 通配路由，避免未登录访问业务路径时被误判为静态路由
+      if (route.name === 'Exception404' || routePath.includes(':pathMatch')) {
+        return false
+      }
+      // 处理动态路由参数匹配
       const pattern = routePath.replace(/:[^/]+/g, '[^/]+').replace(/\*/g, '.*')
       const regex = new RegExp(`^${pattern}$`)
 
@@ -252,6 +299,9 @@ async function handleDynamicRoutes(
   next: NavigationGuardNext,
   router: Router
 ): Promise<void> {
+  // 取消历史登出残留的延迟路由重置定时器，避免误清空本次刚注册的路由与菜单
+  cancelResetRouterState()
+
   // 标记初始化进行中
   routeInitInProgress = true
 
@@ -260,6 +310,16 @@ async function handleDynamicRoutes(
   loadingService.showLoading()
 
   try {
+    // 若用户停留在旧版登录页期间服务端已发布新版，登录进入系统前先无缝重载到新版
+    if (await checkForAppUpdate(true)) {
+      await nextTick()
+      if (reloadForAppUpdate(to.fullPath)) {
+        routeInitInProgress = false
+        next(false)
+        return
+      }
+    }
+
     // 1. 获取用户信息
     await fetchUserInfo()
 
@@ -361,7 +421,15 @@ async function fetchUserInfo(): Promise<void> {
  * 重置路由相关状态
  */
 export function resetRouterState(delay: number): void {
-  setTimeout(() => {
+  cancelResetRouterState()
+
+  const performReset = () => {
+    resetRouterTimer = null
+    // 若定时器触发时用户已经重新登录，严禁清空当前登录态下的动态路由与菜单
+    if (useUserStore().isLogin) {
+      return
+    }
+
     routeRegistry?.unregister()
     IframeRouteManager.getInstance().clear()
 
@@ -371,7 +439,14 @@ export function resetRouterState(delay: number): void {
 
     // 重置路由初始化状态，允许重新登录后再次初始化
     resetRouteInitState()
-  }, delay)
+  }
+
+  if (delay <= 0) {
+    performReset()
+    return
+  }
+
+  resetRouterTimer = setTimeout(performReset, delay)
 }
 
 /**

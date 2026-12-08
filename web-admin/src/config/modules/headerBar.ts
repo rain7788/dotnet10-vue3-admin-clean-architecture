@@ -39,12 +39,12 @@ export const headerBarConfig: HeaderBarFeatureConfig = {
     description: '全屏切换功能'
   },
   notification: {
-    enabled: true,
-    description: '通知中心，显示系统通知和消息'
+    enabled: false,
+    description: '通知中心，显示系统通知和消息（接入真实后端通知前默认关闭）'
   },
   chat: {
-    enabled: true,
-    description: '聊天功能，提供实时沟通'
+    enabled: false,
+    description: '聊天功能，提供实时沟通（接入真实后端通讯前默认关闭）'
   },
   language: {
     enabled: true,

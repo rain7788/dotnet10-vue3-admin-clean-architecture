@@ -67,6 +67,7 @@
           v-model="displayMessage"
           type="textarea"
           :rows="3"
+          resize="none"
           readonly
           class="readonly-input"
         />
@@ -79,6 +80,7 @@
           v-model="displayException"
           type="textarea"
           :rows="6"
+          resize="none"
           readonly
           class="readonly-input error-content"
         />
@@ -288,30 +290,35 @@
   .readonly-input {
     :deep(.el-input__wrapper),
     :deep(.el-textarea__inner) {
-      background-color: var(--el-fill-color-light);
+      background-color: var(--art-surface-subtle);
+      box-shadow: 0 0 0 1px var(--art-card-border) inset;
+      font-family: var(--art-font-mono);
+      font-size: 12.5px;
     }
 
     &.error-content {
       :deep(.el-textarea__inner) {
         color: var(--el-color-danger);
-        font-family: 'Courier New', monospace;
+        font-family: var(--art-font-mono);
         font-size: 12px;
       }
     }
   }
 
   .json-content {
-    background-color: var(--el-fill-color-light);
-    border-radius: 4px;
-    padding: 12px;
-    max-height: 300px;
+    background-color: var(--art-surface-subtle);
+    border: 1px solid var(--art-card-border);
+    border-radius: 10px;
+    padding: 14px;
+    max-height: 320px;
     overflow: auto;
 
     pre {
       margin: 0;
-      font-family: 'Courier New', Consolas, monospace;
+      font-family: var(--art-font-mono);
       font-size: 12px;
-      line-height: 1.5;
+      line-height: 1.6;
+      color: var(--art-gray-800);
       white-space: pre-wrap;
       word-wrap: break-word;
     }

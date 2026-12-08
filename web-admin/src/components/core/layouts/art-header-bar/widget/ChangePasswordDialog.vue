@@ -79,7 +79,7 @@ const handleSubmit = async () => {
         })
         ElMessage.success('密码修改成功')
         handleClose()
-    } catch (error) {
+    } catch {
         // 错误已由 http 拦截器处理
     } finally {
         loading.value = false

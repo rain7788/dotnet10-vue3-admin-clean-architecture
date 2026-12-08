@@ -42,10 +42,10 @@ export function useLayoutHeight(options: LayoutHeightOptions = {}) {
   const { height: headerHeight } = useElementSize(headerRef)
   const { height: contentHeaderHeight } = useElementSize(contentHeaderRef)
 
-  // 计算容器最小高度（响应式）
+  // 计算容器最小高度（响应式，兼容 macOS 浮岛视窗外框边距，避免外层出现细微垂直滚动条）
   const containerMinHeight = computed(() => {
-    const totalHeight = headerHeight.value + contentHeaderHeight.value + extraSpacing
-    return `calc(100vh - ${totalHeight}px)`
+    const totalHeight = headerHeight.value + contentHeaderHeight.value + extraSpacing + 24
+    return `calc(100vh - var(--art-shell-inset, 0px) - ${totalHeight}px)`
   })
 
   if (updateCssVar) {
@@ -97,10 +97,10 @@ export function useAutoLayoutHeight(
   const { height: headerHeight } = useElementSize(headerRef)
   const { height: contentHeaderHeight } = useElementSize(contentHeaderRef)
 
-  // 计算容器最小高度（响应式）
+  // 计算容器最小高度（响应式，兼容 macOS 浮岛视窗外框边距，避免外层出现细微垂直滚动条）
   const containerMinHeight = computed(() => {
-    const totalHeight = headerHeight.value + contentHeaderHeight.value + extraSpacing
-    return `calc(100vh - ${totalHeight}px)`
+    const totalHeight = headerHeight.value + contentHeaderHeight.value + extraSpacing + 24
+    return `calc(100vh - var(--art-shell-inset, 0px) - ${totalHeight}px)`
   })
 
   if (updateCssVar) {

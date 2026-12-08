@@ -158,7 +158,9 @@ function resetUnauthorizedError() {
 /** 退出登录函数 */
 function logOut() {
   setTimeout(() => {
-    useUserStore().logOut()
+    const userStore = useUserStore()
+    if (!userStore.isLogin) return
+    userStore.logOut()
   }, LOGOUT_DELAY)
 }
 

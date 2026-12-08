@@ -1,14 +1,22 @@
 import type { App } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { staticRoutes } from './routes/staticRoutes'
-import { configureNProgress } from '@/utils/router'
-import { setupBeforeEachGuard } from './guards/beforeEach'
+import { configureNProgress, tryReloadOnChunkError } from '@/utils/router'
+import { setupBeforeEachGuard, cleanupRouteErrorState } from './guards/beforeEach'
 import { setupAfterEachGuard } from './guards/afterEach'
 
 // 创建路由实例
 export const router = createRouter({
   history: createWebHashHistory(),
   routes: staticRoutes // 静态路由
+})
+
+// 路由懒加载遇到发版后旧 Chunk 404 时，自动无感重载并直达目标路由
+router.onError((error, to) => {
+  const reloaded = tryReloadOnChunkError(error, to?.fullPath)
+  if (!reloaded) {
+    cleanupRouteErrorState()
+  }
 })
 
 // 初始化路由

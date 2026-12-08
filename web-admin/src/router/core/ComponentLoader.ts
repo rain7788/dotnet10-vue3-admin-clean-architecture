@@ -8,6 +8,12 @@
  */
 
 import { h, type Component } from 'vue'
+import {
+  isChunkLoadError,
+  canReloadOnChunkError,
+  checkForAppUpdate,
+  reloadForAppUpdate
+} from '@/utils/router'
 
 export class ComponentLoader {
   private modules: Record<string, () => Promise<any>>
@@ -32,18 +38,29 @@ export class ComponentLoader {
 
     // 先尝试直接路径，再尝试添加/index的路径
     const module = this.modules[fullPath] || this.modules[fullPathWithIndex]
+    const errorComponent = this.createErrorComponentDefinition(componentPath)
 
     if (!module) {
-      console.error(
-        `[ComponentLoader] 未找到组件: ${componentPath}，尝试过的路径: ${fullPath} 和 ${fullPathWithIndex}`
-      )
-      return this.createErrorComponent(componentPath)
+      // 新版本可能新增了页面组件，而旧标签页尚未刷新；实际访问时先检测是否有新版本发布
+      return async () => {
+        if (await checkForAppUpdate(true)) {
+          if (reloadForAppUpdate()) {
+            return this.createEmptyComponentDefinition()
+          }
+        }
+        console.error(
+          `[ComponentLoader] 未找到组件: ${componentPath}，尝试过的路径: ${fullPath} 和 ${fullPathWithIndex}`
+        )
+        return errorComponent
+      }
     }
 
-    // 包装模块加载，捕获运行时错误
-    const errorComponent = this.createErrorComponentDefinition(componentPath)
+    // 包装模块加载：发版导致旧 Chunk 404 且未处于刷新冷却期时，交由 router.onError 携带目标路径自动重载
     return () =>
       module().catch((error: Error) => {
+        if (isChunkLoadError(error) && canReloadOnChunkError()) {
+          throw error
+        }
         console.error(`[ComponentLoader] 加载组件失败: ${componentPath}`, error)
         return errorComponent
       })
@@ -64,15 +81,14 @@ export class ComponentLoader {
   }
 
   /**
-   * 创建空组件
+   * 创建空组件定义（重载过渡占位）
    */
-  private createEmptyComponent(): () => Promise<any> {
-    return () =>
-      Promise.resolve({
-        render() {
-          return h('div', {})
-        }
-      })
+  private createEmptyComponentDefinition(): Component {
+    return {
+      render() {
+        return h('div', {})
+      }
+    }
   }
 
   /**

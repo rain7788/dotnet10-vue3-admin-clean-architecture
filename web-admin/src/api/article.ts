@@ -49,6 +49,7 @@ export function fetchPublishArticle(data: {
 
 // 获取文章详情（编辑模式使用）
 export function fetchGetArticleDetail(id: string) {
+    void id
     return new Promise<{
         code: number
         data: {

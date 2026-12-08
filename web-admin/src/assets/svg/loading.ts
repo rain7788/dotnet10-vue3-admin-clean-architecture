@@ -1,32 +1,25 @@
-// 自定义四点旋转SVG
+// 自定义棱镜双环加载 SVG
 export const fourDotsSpinnerSvg = `
-  <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+  <svg xmlns="http://www.w3.org/2000/svg" width="38" height="38" viewBox="0 0 38 38" fill="none">
     <style>
-      .spinner {
-        transform-origin: 20px 20px;
-        animation: rotate 1.6s linear infinite;
+      .art-ring-outer {
+        transform-origin: 19px 19px;
+        animation: artSpin 1.1s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
       }
-      .dot {
-        fill: var(--theme-color);
-        animation: fade 1.6s infinite;
+      .art-ring-core {
+        transform-origin: 19px 19px;
+        animation: artPulse 1.4s ease-in-out infinite;
       }
-      .dot:nth-child(1) { animation-delay: 0s; }
-      .dot:nth-child(2) { animation-delay: 0.5s; }
-      .dot:nth-child(3) { animation-delay: 1s; }
-      .dot:nth-child(4) { animation-delay: 1.5s; }
-      @keyframes rotate {
+      @keyframes artSpin {
         100% { transform: rotate(360deg); }
       }
-      @keyframes fade {
-        0%, 100% { opacity: 1; }
-        50% { opacity: 0.5; }
+      @keyframes artPulse {
+        0%, 100% { opacity: 0.45; transform: scale(0.88); }
+        50% { opacity: 1; transform: scale(1); }
       }
     </style>
-    <g class="spinner">
-      <circle class="dot" cx="20" cy="8" r="4"/>
-      <circle class="dot" cx="32" cy="20" r="4"/>
-      <circle class="dot" cx="20" cy="32" r="4"/>
-      <circle class="dot" cx="8" cy="20" r="4"/>
-    </g>
+    <circle cx="19" cy="19" r="15" stroke="var(--theme-color)" stroke-opacity="0.16" stroke-width="2.5"/>
+    <path class="art-ring-outer" d="M19 4A15 15 0 0 1 34 19" stroke="var(--theme-color)" stroke-width="2.5" stroke-linecap="round"/>
+    <path class="art-ring-core" d="M19 13.5L23.5 19L19 24.5L14.5 19L19 13.5Z" fill="var(--theme-color)"/>
   </svg>
 `

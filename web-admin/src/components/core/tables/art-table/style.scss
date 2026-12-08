@@ -4,7 +4,57 @@
 
   .el-table {
     height: 100%;
-    margin-top: 10px;
+    margin-top: 12px;
+    overflow: hidden;
+    border: 1px solid var(--art-card-border);
+    border-radius: 10px;
+    --el-table-bg-color: var(--default-box-color);
+    --el-table-tr-bg-color: var(--default-box-color);
+    --el-table-header-bg-color: var(--art-surface-subtle);
+    --el-table-row-hover-bg-color: var(--art-table-row-hover);
+    --el-table-border-color: var(--art-card-border);
+
+    &::before {
+      display: none;
+    }
+
+    :deep(.el-table__inner-wrapper::before) {
+      display: none;
+    }
+
+    :deep(th.el-table__cell) {
+      height: 40px;
+      padding: 6px 0;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--art-gray-600);
+      background-color: var(--art-surface-subtle) !important;
+      border-bottom: 1px solid var(--art-card-border);
+    }
+
+    :deep(td.el-table__cell) {
+      padding: 9px 0;
+      font-size: 13px;
+      color: var(--art-gray-800);
+      border-bottom: 1px solid var(--art-card-border);
+      transition: background-color 0.14s ease;
+    }
+
+    :deep(.el-table__body tr:last-child > td.el-table__cell) {
+      border-bottom: none;
+    }
+
+    :deep(.el-table-fixed-column--left),
+    :deep(.el-table-fixed-column--right) {
+      background-color: var(--default-box-color);
+    }
+
+    :deep(.el-table__body tr.hover-row > td.el-table-fixed-column--left),
+    :deep(.el-table__body tr.hover-row > td.el-table-fixed-column--right),
+    :deep(.el-table__body tr:hover > td.el-table-fixed-column--left),
+    :deep(.el-table__body tr:hover > td.el-table-fixed-column--right) {
+      background-color: var(--art-table-row-hover) !important;
+    }
   }
 
   :deep(.el-loading-mask) {
@@ -30,10 +80,11 @@
 
   .pagination {
     display: flex;
-    margin-top: 13px;
+    padding-top: 12px;
+    margin-top: 8px;
 
     :deep(.el-select) {
-      width: 102px !important;
+      width: 96px !important;
     }
 
     // 分页对齐方式
@@ -49,37 +100,61 @@
       justify-content: flex-end;
     }
 
-    // 自定义分页组件样式
+    // 极简 macOS 分页器样式（去厚重边框，等宽数字 + 柔和激活胶囊）
     &.custom-pagination {
       :deep(.el-pagination) {
+        gap: 4px;
+        font-family: var(--art-font-mono);
+        font-size: 12.5px;
+        color: var(--art-gray-600);
+
+        .el-pagination__total {
+          margin-right: 12px;
+          font-family: var(--art-font-sans);
+          font-size: 12.5px;
+          color: var(--art-gray-500);
+        }
+
+        .el-pagination__jump {
+          margin-left: 8px;
+          font-family: var(--art-font-sans);
+          font-size: 12.5px;
+          color: var(--art-gray-500);
+        }
+
         .btn-prev,
         .btn-next {
-          background-color: transparent;
-          border: 1px solid var(--art-gray-300);
-          transition: border-color 0.15s;
+          color: var(--art-gray-600);
+          background-color: transparent !important;
+          border: 1px solid transparent;
+          border-radius: 7px !important;
+          transition: all 0.15s ease;
 
-          &:hover:not(.is-disabled) {
-            color: var(--theme-color);
-            border-color: var(--theme-color);
+          &:hover:not(:disabled) {
+            color: var(--art-gray-900);
+            background-color: var(--art-hover-color) !important;
           }
         }
 
-        li {
+        .el-pager li {
           box-sizing: border-box;
-          font-weight: 400 !important;
-          background-color: transparent;
-          border: 1px solid var(--art-gray-300);
-          transition: border-color 0.15s;
+          font-weight: 500 !important;
+          color: var(--art-gray-600);
+          background-color: transparent !important;
+          border: 1px solid transparent;
+          border-radius: 7px !important;
+          transition: all 0.15s ease;
 
           &.is-active {
-            font-weight: 400;
-            color: #fff;
-            background-color: var(--theme-color);
-            border: 1px solid var(--theme-color);
+            font-weight: 600 !important;
+            color: var(--theme-color) !important;
+            background-color: var(--art-active-color) !important;
+            border-color: color-mix(in srgb, var(--theme-color) 24%, transparent);
           }
 
-          &:hover:not(.is-disabled) {
-            border-color: var(--theme-color);
+          &:hover:not(.is-active):not(.is-disabled) {
+            color: var(--art-gray-900);
+            background-color: var(--art-hover-color) !important;
           }
         }
       }
@@ -92,7 +167,7 @@
   :deep(.el-pagination) {
     display: flex;
     flex-wrap: wrap;
-    gap: 15px 0;
+    gap: 10px 4px;
     align-items: center;
     justify-content: center;
   }

@@ -34,7 +34,7 @@
 
 <script setup lang="ts">
 import { useFastEnter } from '@/hooks/core/useFastEnter'
-import type { FastEnterApplication, FastEnterQuickLink } from '@/types/config'
+import type { FastEnterApplication } from '@/types/config'
 
 defineOptions({ name: 'ArtFastEnter' })
 

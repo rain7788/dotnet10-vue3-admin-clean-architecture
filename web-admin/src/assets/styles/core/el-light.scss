@@ -1,34 +1,31 @@
 // https://github.com/element-plus/element-plus/blob/dev/packages/theme-chalk/src/common/var.scss
-// 自定义Element 亮色主题
+// 自定义 Element 亮色主题（对齐 C1 Cobalt Air 与现代语义色板）
 
 @forward 'element-plus/theme-chalk/src/common/var.scss' with (
   $colors: (
     'white': #ffffff,
-    'black': #000000,
+    'black': #0f172a,
+    'primary': (
+      'base': #2563eb
+    ),
     'success': (
-      'base': #13deb9
+      'base': #10b981
     ),
     'warning': (
-      'base': #ffae1f
+      'base': #f59e0b
     ),
     'danger': (
-      'base': #ff4d4f
+      'base': #f43f5e
     ),
     'error': (
-      'base': #fa896b
+      'base': #f43f5e
     )
   ),
-  $button: (
-    'hover-bg-color': var(--el-color-primary-light-9),
-    'hover-border-color': var(--el-color-primary),
-    'border-color': var(--el-color-primary),
-    'text-color': var(--el-color-primary)
-  ),
   $messagebox: (
-    'border-radius': '12px'
+    'border-radius': '14px'
   ),
   $popover: (
     'padding': '14px',
-    'border-radius': '10px'
+    'border-radius': '12px'
   )
 );

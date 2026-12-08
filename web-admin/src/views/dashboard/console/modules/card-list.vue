@@ -1,22 +1,34 @@
 <template>
-  <ElRow :gutter="20" class="flex">
+  <ElRow :gutter="16" class="flex">
     <ElCol v-for="(item, index) in dataList" :key="index" :sm="12" :md="6" :lg="6">
-      <div class="art-card relative flex flex-col justify-center h-35 px-5 mb-5 max-sm:mb-4">
-        <span class="text-g-700 text-sm">{{ item.des }}</span>
-        <ArtCountTo class="text-[26px] font-medium mt-2" :target="item.num" :duration="1300" />
-        <div class="flex-c mt-1">
-          <span class="text-xs text-g-600">较上周</span>
+      <div
+        class="art-card relative flex flex-col justify-between min-h-33 p-5 mb-4 hover:border-theme/30 transition-colors"
+      >
+        <div class="flex-cb">
+          <span class="text-g-600 text-xs font-medium">{{ item.des }}</span>
+          <div class="size-9 rounded-xl flex-cc bg-theme/10 shrink-0">
+            <ArtSvgIcon :icon="item.icon" class="text-lg text-theme" />
+          </div>
+        </div>
+
+        <ArtCountTo
+          class="art-mono text-[26px] font-semibold tracking-tight text-g-900 mt-2.5"
+          :target="item.num"
+          :duration="1100"
+        />
+
+        <div class="flex-c mt-2 gap-1.5">
           <span
-            class="ml-1 text-xs font-semibold"
-            :class="[item.change.indexOf('+') === -1 ? 'text-danger' : 'text-success']"
+            class="art-mono inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium"
+            :class="[
+              item.change.startsWith('+')
+                ? 'bg-success/12 text-success'
+                : 'bg-danger/12 text-danger'
+            ]"
           >
             {{ item.change }}
           </span>
-        </div>
-        <div
-          class="absolute top-0 bottom-0 right-5 m-auto size-12.5 rounded-xl flex-cc bg-theme/10"
-        >
-          <ArtSvgIcon :icon="item.icon" class="text-xl text-theme" />
+          <span class="text-xs text-g-500">较上周</span>
         </div>
       </div>
     </ElCol>

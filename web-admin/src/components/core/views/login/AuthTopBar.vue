@@ -1,11 +1,12 @@
 <!-- 授权页右上角组件 -->
 <template>
   <div
-    class="absolute w-full flex-cb top-4.5 z-10 flex-c !justify-end max-[1180px]:!justify-between"
+    class="absolute w-full flex-cb top-4.5 z-10 flex-c"
+    :class="hideMobileLogo ? '!justify-end' : '!justify-end max-[1180px]:!justify-between'"
   >
-    <div class="flex-cc !hidden max-[1180px]:!flex ml-2 max-sm:ml-6">
-      <ArtLogo class="icon" size="46" />
-      <h1 class="text-xl ont-mediumf ml-2">{{ AppConfig.systemInfo.name }}</h1>
+    <div v-if="!hideMobileLogo" class="flex-cc !hidden max-[1180px]:!flex ml-2 max-sm:ml-6">
+      <ArtLogo class="icon" size="38" />
+      <h1 class="text-lg font-semibold ml-2 tracking-tight">{{ AppConfig.systemInfo.name }}</h1>
     </div>
 
     <div class="flex-cc gap-1.5 mr-2 max-sm:mr-5">
@@ -81,6 +82,15 @@
   import AppConfig from '@/config'
 
   defineOptions({ name: 'AuthTopBar' })
+
+  withDefaults(
+    defineProps<{
+      hideMobileLogo?: boolean
+    }>(),
+    {
+      hideMobileLogo: false
+    }
+  )
 
   const settingStore = useSettingStore()
   const userStore = useUserStore()

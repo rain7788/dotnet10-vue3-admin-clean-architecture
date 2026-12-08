@@ -4,7 +4,7 @@
  * 模拟分页、搜索等行为，使 useTable 等 hook 能正常工作。
  */
 
-import { ACCOUNT_TABLE_DATA, type User } from '@/mock/temp/formData'
+import { ACCOUNT_TABLE_DATA } from '@/mock/temp/formData'
 
 /**
  * 模拟获取用户列表（分页）

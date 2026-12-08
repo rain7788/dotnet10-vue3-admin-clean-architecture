@@ -1,36 +1,37 @@
 /*
-* 深色主题
+* 深色主题（C1 · Deep Cobalt Air）
 * 单页面移除深色主题 document.getElementsByTagName("html")[0].removeAttribute('class')
 */
 
-$font-color: rgba(#ffffff, 0.85);
+$font-color: rgba(#f8fafc, 0.88);
 
-/* 覆盖element-plus默认深色背景色 */
+/* 覆盖 element-plus 默认深色背景色与边框变量 */
 html.dark {
-  // element-plus
+  // element-plus 核心表面变量对齐深海蓝黑体系
   --el-bg-color: var(--default-box-color);
+  --el-bg-color-page: var(--art-shell-bg);
+  --el-bg-color-overlay: #131c2e;
+  --el-fill-color-blank: transparent;
+  --el-fill-color-light: var(--art-surface-subtle);
+  --el-fill-color-lighter: #131c2e;
+  --el-border-color: rgba(148, 163, 184, 0.16);
+  --el-border-color-light: rgba(148, 163, 184, 0.12);
+  --el-border-color-lighter: rgba(148, 163, 184, 0.09);
+  --el-text-color-primary: #f8fafc;
   --el-text-color-regular: #{$font-color};
+  --el-text-color-secondary: #94a3b8;
+  --el-text-color-placeholder: #64748b;
 
   // 富文本编辑器
-  // 工具栏背景颜色
-  --w-e-toolbar-bg-color: #18191c;
-  // 输入区域背景颜色
-  --w-e-textarea-bg-color: #090909;
-  // 工具栏文字颜色
+  --w-e-toolbar-bg-color: #131c2e;
+  --w-e-textarea-bg-color: #0b111e;
   --w-e-toolbar-color: var(--art-gray-600);
-  // 选中菜单颜色
-  --w-e-toolbar-active-bg-color: #25262b;
-  // 弹窗边框颜色
+  --w-e-toolbar-active-bg-color: #1f2b42;
   --w-e-toolbar-border-color: var(--default-border-dashed);
-  // 分割线颜色
   --w-e-textarea-border-color: var(--default-border-dashed);
-  // 链接输入框边框颜色
   --w-e-modal-button-border-color: var(--default-border-dashed);
-  // 表格头颜色
-  --w-e-textarea-slight-bg-color: #090909;
-  // 按钮背景颜色
-  --w-e-modal-button-bg-color: #090909;
-  // hover toolbar 背景颜色
+  --w-e-textarea-slight-bg-color: #0b111e;
+  --w-e-modal-button-bg-color: #0b111e;
   --w-e-toolbar-active-color: var(--art-gray-800);
 }
 
@@ -45,6 +46,7 @@ html.dark {
       color: inherit !important;
     }
   }
+
   // 分隔线
   .w-e-bar-divider {
     background-color: var(--art-gray-300) !important;
@@ -64,14 +66,13 @@ html.dark {
 
   /* 下拉选择框 hover 样式调整 */
   .w-e-select-list ul li:hover,
-    /* 工具栏 hover 按钮背景颜色 */
-    .w-e-bar-item button:hover {
-    background-color: #090909 !important;
+  .w-e-bar-item button:hover {
+    background-color: #0b111e !important;
   }
 
   /* 代码块 */
   .w-e-text-container [data-slate-editor] pre > code {
-    background-color: #25262b !important;
+    background-color: #151f33 !important;
     text-shadow: none !important;
   }
 

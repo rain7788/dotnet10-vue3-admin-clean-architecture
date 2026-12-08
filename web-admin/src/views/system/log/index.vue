@@ -126,7 +126,8 @@ const {
         prop: 'timestamp',
         label: '时间',
         width: 170,
-        formatter: (row: any) => formatTimestamp(row.timestamp)
+        formatter: (row: any) =>
+          h('span', { class: 'art-mono text-xs text-g-600' }, formatTimestamp(row.timestamp))
       },
       {
         prop: 'level',
@@ -183,7 +184,8 @@ const {
         label: '请求路径',
         minWidth: 200,
         showOverflowTooltip: true,
-        formatter: (row: any) => row.requestPath || '-'
+        formatter: (row: any) =>
+          h('span', { class: 'art-mono text-xs text-g-800' }, row.requestPath || '-')
       },
       {
         prop: 'userName',
@@ -194,13 +196,14 @@ const {
       {
         prop: 'ipAddress',
         label: 'IP地址',
-        width: 130,
-        formatter: (row: any) => row.ipAddress || '-'
+        width: 135,
+        formatter: (row: any) =>
+          h('span', { class: 'art-mono text-xs text-g-600' }, row.ipAddress || '-')
       },
       {
         prop: 'elapsed',
         label: '耗时',
-        width: 80,
+        width: 85,
         formatter: (row: any) => {
           const elapsed = Math.round(row.elapsed || 0)
           const color =
@@ -209,7 +212,7 @@ const {
               : elapsed > 500
                 ? 'var(--el-color-warning)'
                 : 'var(--el-color-success)'
-          return h('span', { style: { color } }, `${elapsed}ms`)
+          return h('span', { class: 'art-mono text-xs font-medium', style: { color } }, `${elapsed}ms`)
         }
       },
       {
@@ -248,8 +251,8 @@ const {
   },
   hooks: {
     onError: (error) => {
+      // HTTP 层已统一提示通用错误，业务层仅记录日志避免重复弹窗
       console.error('获取日志失败:', error)
-      ElMessage.error(error.message || '获取日志列表失败')
     }
   }
 })

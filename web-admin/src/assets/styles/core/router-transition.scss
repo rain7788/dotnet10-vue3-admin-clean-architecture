@@ -1,29 +1,21 @@
 @use 'sass:map';
 
-// === 变量区域 ===
+// === 轻盈顺滑的原生 App 视图切换动效 ===
 $transition: (
-  // 动画持续时间
-  duration: 0.25s,
-  // 滑动动画的移动距离
-  distance: 15px,
-  // 默认缓动函数
-  easing: cubic-bezier(0.25, 0.1, 0.25, 1),
-  // 淡入淡出专用的缓动函数
-  fade-easing: cubic-bezier(0.4, 0, 0.6, 1)
+  duration: 0.18s,
+  distance: 8px,
+  easing: cubic-bezier(0.22, 1, 0.36, 1),
+  fade-easing: cubic-bezier(0.22, 1, 0.36, 1)
 );
 
-// 抽取配置值函数，提高可复用性
 @function transition-config($key) {
   @return map.get($transition, $key);
 }
 
-// 变量简写
 $duration: transition-config('duration');
 $distance: transition-config('distance');
 $easing: transition-config('easing');
 $fade-easing: transition-config('fade-easing');
-
-// === 动画类 ===
 
 // 淡入淡出动画
 .fade {
@@ -44,7 +36,7 @@ $fade-easing: transition-config('fade-easing');
   }
 }
 
-// 滑动动画通用样式
+// 轻盈微浮滑动过渡
 @mixin slide-transition($direction) {
   $distance-x: 0;
   $distance-y: 0;
@@ -68,8 +60,8 @@ $fade-easing: transition-config('fade-easing');
 
   &-leave-active {
     transition:
-      opacity calc($duration * 0.7) $easing,
-      transform calc($duration * 0.7) $easing;
+      opacity calc($duration * 0.65) $easing,
+      transform calc($duration * 0.65) $easing;
     will-change: opacity, transform;
   }
 
@@ -89,16 +81,18 @@ $fade-easing: transition-config('fade-easing');
   }
 }
 
-// 滑动动画方向类
 .slide-left {
   @include slide-transition('left');
 }
+
 .slide-right {
   @include slide-transition('right');
 }
+
 .slide-top {
   @include slide-transition('top');
 }
+
 .slide-bottom {
   @include slide-transition('bottom');
 }

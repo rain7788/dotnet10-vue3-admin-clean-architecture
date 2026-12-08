@@ -1,41 +1,46 @@
 @charset "UTF-8";
 
-/*滚动条*/
-/*滚动条整体部分,必须要设置*/
+body {
+  font-family: var(--art-font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* 细巧柔和滚动条 */
 ::-webkit-scrollbar {
-  width: 8px !important;
-  height: 0 !important;
+  width: 6px !important;
+  height: 6px !important;
 }
 
-/*滚动条的轨道*/
 ::-webkit-scrollbar-track {
-  background-color: var(--art-gray-200);
+  background-color: transparent;
 }
 
-/*滚动条的滑块按钮*/
 ::-webkit-scrollbar-thumb {
-  border-radius: 5px;
-  background-color: #cccccc !important;
-  transition: all 0.2s;
-  -webkit-transition: all 0.2s;
+  border-radius: 99px;
+  background-color: rgba(100, 116, 139, 0.26) !important;
+  transition: background-color 0.2s ease;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background-color: #b0abab !important;
+  background-color: rgba(100, 116, 139, 0.44) !important;
 }
 
-/*滚动条的上下两端的按钮*/
 ::-webkit-scrollbar-button {
-  height: 0px;
+  height: 0;
   width: 0;
 }
 
 .dark {
   ::-webkit-scrollbar-track {
-    background-color: var(--default-bg-color);
+    background-color: transparent;
   }
 
   ::-webkit-scrollbar-thumb {
-    background-color: var(--art-gray-300) !important;
+    background-color: rgba(148, 163, 184, 0.22) !important;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(148, 163, 184, 0.38) !important;
   }
 }
