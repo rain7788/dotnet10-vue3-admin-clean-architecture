@@ -144,7 +144,7 @@ public class TokenService
     /// </summary>
     public async Task RevokeSessionAsync(string? accessToken, string? refreshToken = null)
     {
-        var now = DateTime.Now;
+        var now = RevocationTime();
         var accessHash = string.IsNullOrWhiteSpace(accessToken) ? null : TokenHelper.Hash(accessToken);
         var refreshHash = string.IsNullOrWhiteSpace(refreshToken) ? null : TokenHelper.Hash(refreshToken);
 
@@ -163,7 +163,7 @@ public class TokenService
         await InvalidateRefreshTokensAsync(_context.TokenRefresh.Where(x => refreshTokenIds.Contains(x.Id)), now);
 
         var revokedAccessHashes = await RevokeAccessTokensAsync(
-            _context.TokenAccess.Where(x => refreshTokenIds.Contains(x.RefreshTokenId) && x.ExpirationTime > now), now);
+            _context.TokenAccess.Where(x => refreshTokenIds.Contains(x.RefreshTokenId)), now);
         if (accessHash != null)
             revokedAccessHashes.Add(accessHash);
 
@@ -178,7 +178,7 @@ public class TokenService
     /// <param name="keepAccessToken">需要保留的当前会话 AccessToken（明文），为空则全部撤销</param>
     public async Task RevokeUserSessionsAsync(long userId, TokenType type, string? keepAccessToken = null)
     {
-        var now = DateTime.Now;
+        var now = RevocationTime();
 
         long? keepRefreshTokenId = null;
         if (!string.IsNullOrWhiteSpace(keepAccessToken))
@@ -196,7 +196,7 @@ public class TokenService
             refreshQuery = refreshQuery.Where(x => x.Id != keepRefreshTokenId.Value);
 
         var accessQuery = _context.TokenAccess
-            .Where(x => x.UserId == userId && x.Type == type && x.ExpirationTime > now);
+            .Where(x => x.UserId == userId && x.Type == type);
         if (keepRefreshTokenId.HasValue)
             accessQuery = accessQuery.Where(x => x.RefreshTokenId != keepRefreshTokenId.Value);
 
@@ -220,13 +220,27 @@ public class TokenService
     }
 
     /// <summary>
-    /// 撤销 AccessToken，返回被撤销的摘要用于清理鉴权缓存
+    /// 撤销范围内仍有效的 AccessToken，返回被撤销的摘要用于清理鉴权缓存。
+    /// 先更新、再按“过期时间 = 本次撤销时间”读回：吊销常在业务事务内执行（如修改密码），
+    /// MySQL 可重复读事务里的普通查询读的是事务快照，看不到快照之后并发刷新提交的新 AccessToken；
+    /// 更新语句读取最新数据会把它一并撤销，而本事务更新过的行对自身始终可见，读回时不会遗漏。
     /// </summary>
-    private static async Task<List<string>> RevokeAccessTokensAsync(IQueryable<TokenAccess> query, DateTime now)
+    private static async Task<List<string>> RevokeAccessTokensAsync(IQueryable<TokenAccess> scope, DateTime now)
     {
-        var hashes = await query.Select(x => x.Token).ToListAsync();
-        await query.ExecuteUpdateAsync(x => x.SetProperty(t => t.ExpirationTime, now));
-        return hashes;
+        await scope.Where(x => x.ExpirationTime > now)
+            .ExecuteUpdateAsync(x => x.SetProperty(t => t.ExpirationTime, now));
+
+        return await scope.Where(x => x.ExpirationTime == now).Select(x => x.Token).ToListAsync();
+    }
+
+    /// <summary>
+    /// 撤销时间取整到秒：读回被撤销记录时按过期时间精确匹配，
+    /// 取整后无论 expiration_time 列保存几位小数秒都能匹配
+    /// </summary>
+    private static DateTime RevocationTime()
+    {
+        var now = DateTime.Now;
+        return now.AddTicks(-(now.Ticks % TimeSpan.TicksPerSecond));
     }
 
     private async Task<bool> IsUserActiveAsync(long userId, TokenType type)

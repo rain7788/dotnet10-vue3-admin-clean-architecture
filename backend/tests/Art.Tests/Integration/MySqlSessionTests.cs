@@ -1,6 +1,7 @@
 using Art.Core.Shared;
 using Art.Domain.Entities;
 using Art.Domain.Enums;
+using Art.Infra.Common;
 using Art.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -118,6 +119,36 @@ public class MySqlSessionTests
         }
 
         Assert.Equal((0, 0), await CountUsableAsync(user.Id));
+    }
+
+    [IntegrationFact(IntegrationDependency.MySql)]
+    public async Task ChangePasswordTransaction_AlsoRevokesCacheOfTokenRefreshedAfterSnapshot()
+    {
+        var user = await AddUserAsync();
+        var current = await IssueAsync(user.Id);
+        var otherDevice = await IssueAsync(user.Id);
+        TokenInfo? refreshed = null;
+
+        // 改密事务已读取当前会话（建立可重复读快照）、尚未吊销时，另一台设备完成一次刷新
+        var refreshAfterSnapshot = new OnceBeforeWrite(async () =>
+        {
+            await using var context = CreateMySqlContext();
+            refreshed = await new TokenService(context, _cache).RefreshTokenAsync(otherDevice.RefreshToken);
+        });
+
+        await using (var context = CreateMySqlContext(refreshAfterSnapshot))
+        {
+            await using var transaction = await context.Database.BeginTransactionAsync();
+            await new TokenService(context, _cache).RevokeUserSessionsAsync(user.Id, TokenType.平台端, current.Token);
+            await transaction.CommitAsync();
+        }
+
+        Assert.True(refreshAfterSnapshot.Fired);
+        Assert.NotNull(refreshed);
+        // 快照之后签发的 AccessToken 不仅在数据库中失效，也要写入撤销标记、清除缓存
+        Assert.True(_cache.IsRevoked(TokenHelper.Hash(refreshed.Token)));
+        Assert.False(_cache.IsRevoked(TokenHelper.Hash(current.Token)));
+        Assert.Equal((1, 1), await CountUsableAsync(user.Id));
     }
 
     [IntegrationFact(IntegrationDependency.MySql)]

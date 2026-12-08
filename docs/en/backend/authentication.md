@@ -66,6 +66,8 @@ The Redis cache TTL never exceeds the token's remaining lifetime (10 minutes at 
 
 Revoking a session first writes a 10-minute revocation marker and then deletes the cache entry. After the middleware loads a session from the database and caches it, it checks the marker again, so a session revoked during that lookup is not written back to the cache.
 
+When all of a user's sessions are revoked (for example after a password change), the tokens are first invalidated in the database and then the ones actually invalidated are read back and marked as revoked. A token that another device refreshed during the password change is therefore revoked immediately too and does not linger in the cache.
+
 ## Endpoint Permissions
 
 Permissions are enforced per endpoint on the backend. Hiding buttons on the frontend only improves the UX and is not a substitute.

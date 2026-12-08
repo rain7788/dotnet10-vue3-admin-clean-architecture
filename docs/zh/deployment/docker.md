@@ -143,7 +143,7 @@ docker compose -f backend/tests/docker-compose.integration.yml down --rmi local
 
 覆盖内容：
 
-- 会话吊销与刷新在独立连接上的并发（含 200 轮随机交错的压力测试）
+- 会话吊销与刷新在独立连接上的并发（含 200 轮随机交错的压力测试、改密事务中途的刷新）
 - 权限查询在 MySQL 下的翻译（禁用菜单、跨表编码唯一）
 - Redis 登录失败计数的 Lua 脚本、撤销标记与缓存回填竞争
 - 对容器中 API 的端到端冒烟：就绪探针、退出登录（含 AccessToken 过期后退出、空请求体）

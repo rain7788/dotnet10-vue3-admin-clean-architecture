@@ -114,7 +114,7 @@ docker compose -f backend/tests/docker-compose.integration.yml down --rmi local
 
 Coverage:
 
-- Concurrent session revocation and refresh on separate connections (including a 200-round randomized stress test)
+- Concurrent session revocation and refresh on separate connections (including a 200-round randomized stress test and a refresh in the middle of a password change)
 - Permission queries as translated for MySQL (disabled menus, codes unique across tables)
 - The Redis Lua script for login failures, revocation markers and the cache backfill race
 - End-to-end smoke tests against the API container: readiness probe and logout (including logout after the AccessToken expires and an empty body)
