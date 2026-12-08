@@ -121,13 +121,24 @@ public class RedisAuthCache : IAuthCache
         return long.TryParse(value, out var count) ? count : 0;
     }
 
+    /// <summary>
+    /// 计数和设置过期在同一个脚本内原子完成；没有过期时间的旧计数（如历史上 INCR 后进程中断）也会补上过期时间
+    /// </summary>
+    private const string IncrementWithWindowScript = """
+        local count = redis.call('INCR', KEYS[1])
+        if count == 1 or redis.call('PTTL', KEYS[1]) == -1 then
+            redis.call('PEXPIRE', KEYS[1], ARGV[1])
+        end
+        return count
+        """;
+
     public long IncrementLoginFailures(string identifier, TimeSpan window)
     {
-        var key = CacheKeys.LoginFailCount(identifier);
-        var count = _redis.Incr(key);
-        if (count == 1)
-            _redis.Expire(key, window);
-        return count;
+        var result = _redis.Eval(
+            IncrementWithWindowScript,
+            [CacheKeys.LoginFailCount(identifier)],
+            (long)window.TotalMilliseconds);
+        return Convert.ToInt64(result);
     }
 
     public void ResetLoginFailures(string identifier)
