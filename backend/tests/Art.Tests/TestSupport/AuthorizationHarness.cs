@@ -10,8 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Hosting.Internal;
-using Microsoft.Extensions.Logging.Abstractions;
-using Serilog.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 
 namespace Art.Tests.TestSupport;
 
@@ -53,6 +52,14 @@ public sealed class AuthorizationHarness
     /// </summary>
     public Dictionary<string, string> Headers { get; } = new();
 
+    public string Method { get; set; } = HttpMethods.Get;
+
+    public string Path { get; set; } = "/admin/test";
+
+    public RecordingDiagnosticContext Diagnostics { get; } = new();
+
+    public List<RecordedLog> Logs { get; } = new();
+
     /// <summary>
     /// 为用户签发平台端 Token，返回明文 Token
     /// </summary>
@@ -62,8 +69,12 @@ public sealed class AuthorizationHarness
         return (await new TokenService(context, AuthCache).CreateTokenAsync(user.Id, TokenType.平台端, ClientType.未知)).Token;
     }
 
-    public async Task<AuthorizationResult> InvokeAsync(string? token, params object[] endpointMetadata)
+    public Task<AuthorizationResult> InvokeAsync(string? token, params object[] endpointMetadata) =>
+        InvokeAsync(token, new EndpointMetadataCollection(endpointMetadata));
+
+    public async Task<AuthorizationResult> InvokeAsync(string? token, EndpointMetadataCollection endpointMetadata)
     {
+        Diagnostics.Properties.Clear();
         var nextCalled = false;
         var middleware = new AuthorizationMiddleware(
             _ =>
@@ -72,22 +83,54 @@ public sealed class AuthorizationHarness
                 return Task.CompletedTask;
             },
             new HostingEnvironment { EnvironmentName = Environments.Production },
-            NullLogger<AuthorizationMiddleware>.Instance,
-            new DiagnosticContext(null),
+            new RecordingLogger<AuthorizationMiddleware>(Logs),
+            Diagnostics,
             new UnavailableDbContextFactory());
 
         var httpContext = new DefaultHttpContext();
+        httpContext.Request.Method = Method;
+        httpContext.Request.Path = Path;
         if (token != null)
             httpContext.Request.Headers.Authorization = $"Bearer {token}";
         foreach (var (name, value) in Headers)
             httpContext.Request.Headers[name] = value;
-        httpContext.SetEndpoint(new Endpoint(_ => Task.CompletedTask, new EndpointMetadataCollection(endpointMetadata), "test"));
+        httpContext.SetEndpoint(new Endpoint(_ => Task.CompletedTask, endpointMetadata, "test"));
 
         await using var context = _db.CreateDbContext(Interceptors.ToArray());
         var requestContext = new RequestContext();
         await middleware.Invoke(httpContext, context, requestContext, AuthCache, new PermissionChecker(context, requestContext));
 
         return new AuthorizationResult(requestContext, nextCalled);
+    }
+
+    private sealed class RecordingLogger<T>(List<RecordedLog> logs) : ILogger<T>
+    {
+        public IDisposable BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            var properties = new Dictionary<string, object?>(StringComparer.Ordinal);
+            if (state is IEnumerable<KeyValuePair<string, object?>> pairs)
+            {
+                foreach (var (key, value) in pairs)
+                    properties[key] = value;
+            }
+
+            logs.Add(new RecordedLog(logLevel, formatter(state, exception), properties));
+        }
+
+        private sealed class NullScope : IDisposable
+        {
+            public static readonly NullScope Instance = new();
+            public void Dispose() { }
+        }
     }
 
     /// <summary>
@@ -100,3 +143,5 @@ public sealed class AuthorizationHarness
 }
 
 public sealed record AuthorizationResult(RequestContext RequestContext, bool NextCalled);
+
+public sealed record RecordedLog(LogLevel Level, string Message, IReadOnlyDictionary<string, object?> Properties);

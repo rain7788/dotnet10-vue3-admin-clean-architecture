@@ -3,7 +3,7 @@
 Art Admin uses the `v-auth` directive for button-level permission control. A button permission code is the backend's `sys_permission.code`, returned by the menu API as `authMark`.
 
 ::: warning Frontend checks only affect visibility
-Hiding buttons is only a UX improvement. The backend checks permissions on every endpoint (`RequirePermission`) and returns 403 when the user lacks them. See [Authentication](/en/backend/authentication#endpoint-permissions). When adding a button, use the same permission code for the frontend `v-auth` and the backend endpoint.
+Hiding buttons is only a UX improvement. The backend checks menu grants with `RequireMenu` and button grants with `RequirePermission` and returns 403 when the user lacks them. See [Authentication](/en/backend/authentication#endpoint-permissions). When adding a button, use the same permission code for the frontend `v-auth` and the backend endpoint.
 :::
 
 ## v-auth Directive

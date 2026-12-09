@@ -1,5 +1,6 @@
 using Art.Api.Routes.Admin.System;
 using Art.Core.Services.Admin.System;
+using Art.Domain.Constants;
 using Art.Domain.Enums;
 using Art.Infra.Extensions;
 using Art.Infra.Framework;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Hosting;
+using System.Reflection;
 using Xunit;
 
 namespace Art.Tests.Api;
@@ -49,11 +51,17 @@ public class AdminRoutePermissionTests
             .ToList();
         Assert.True(unregisteredAnonymous.Count == 0, $"以下后台接口无需登录但未登记到匿名白名单：{string.Join(", ", unregisteredAnonymous)}");
 
-        var missing = endpoints
-            .Where(x => !x.IsEffectivelyAnonymous && !x.HasPermission && !LoginOnlyRoutes.Contains(x.Route))
+        var unregisteredLoginOnly = endpoints
+            .Where(x => x.Access == AdminAccess.AnyAdmin && !LoginOnlyRoutes.Contains(x.Route))
             .Select(x => x.Route)
             .ToList();
-        Assert.True(missing.Count == 0, $"以下后台接口缺少 RequirePermission：{string.Join(", ", missing)}");
+        Assert.True(unregisteredLoginOnly.Count == 0, $"以下后台接口使用 AllowAnyAdmin 但未登记到仅需登录白名单：{string.Join(", ", unregisteredLoginOnly)}");
+
+        var missing = endpoints
+            .Where(x => !x.IsEffectivelyAnonymous && x.Access == null)
+            .Select(x => x.Route)
+            .ToList();
+        Assert.True(missing.Count == 0, $"以下后台接口缺少访问规则：{string.Join(", ", missing)}");
     }
 
     [Fact]
@@ -65,8 +73,41 @@ public class AdminRoutePermissionTests
             endpoints.TryGetValue(route, out var endpoint) && endpoint.IsEffectivelyAnonymous,
             $"{route} 不存在或已不是匿名接口"));
         Assert.All(LoginOnlyRoutes, route => Assert.True(
-            endpoints.TryGetValue(route, out var endpoint) && !endpoint.IsEffectivelyAnonymous && !endpoint.HasPermission,
-            $"{route} 不存在、无需登录或已声明权限"));
+            endpoints.TryGetValue(route, out var endpoint) && !endpoint.IsAnonymous && endpoint.Access == AdminAccess.AnyAdmin,
+            $"{route} 不存在、标记了匿名或未声明 AllowAnyAdmin"));
+    }
+
+    [Fact]
+    public void AdminEndpoints_MatchMenuAndButtonCodeKinds()
+    {
+        var fields = typeof(PermissionCodes)
+            .GetFields(BindingFlags.Public | BindingFlags.Static)
+            .Where(f => f.IsLiteral && f.FieldType == typeof(string))
+            .ToList();
+        var pageCodes = fields
+            .Where(f => f.Name.EndsWith("Page", StringComparison.Ordinal))
+            .Select(f => (string)f.GetRawConstantValue()!)
+            .ToHashSet(StringComparer.Ordinal);
+        var buttonCodes = fields
+            .Where(f => !f.Name.EndsWith("Page", StringComparison.Ordinal))
+            .Select(f => (string)f.GetRawConstantValue()!)
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.Empty(pageCodes.Intersect(buttonCodes, StringComparer.Ordinal));
+
+        var mismatched = new List<string>();
+        foreach (var endpoint in GetAdminEndpoints())
+        {
+            if (endpoint.Access is not (AdminAccess.Menu or AdminAccess.Button))
+                continue;
+
+            var expected = endpoint.Access == AdminAccess.Menu ? pageCodes : buttonCodes;
+            var invalid = endpoint.Codes.Except(expected, StringComparer.Ordinal).ToList();
+            if (invalid.Count > 0)
+                mismatched.Add($"{endpoint.Route} ({endpoint.Access} 未登记或类型错误的编码: {string.Join(", ", invalid)})");
+        }
+
+        Assert.True(mismatched.Count == 0, $"以下后台接口权限编码无效：{string.Join("; ", mismatched)}");
     }
 
     [Fact]
@@ -94,21 +135,28 @@ public class AdminRoutePermissionTests
             {
                 var path = "/" + endpoint.RoutePattern.RawText!.TrimStart('/');
                 var method = endpoint.Metadata.GetMetadata<HttpMethodMetadata>()?.HttpMethods.Single() ?? "ANY";
+                var permission = endpoint.Metadata.GetMetadata<PermissionMeta>();
                 return new AdminEndpoint(
                     $"{method} {path}",
                     endpoint.Metadata.GetMetadata<ApiMeta>()?.AuthType is null or TokenType.无,
-                    endpoint.Metadata.GetMetadata<PermissionMeta>() != null,
+                    permission?.Access,
+                    permission?.Codes ?? [],
                     endpoint.Metadata.GetMetadata<SkipBodyLoggingMeta>() != null);
             })
             .Where(x => x.Route.Split(' ')[1].StartsWith("/admin/", StringComparison.Ordinal))
             .ToList();
     }
 
-    private sealed record AdminEndpoint(string Route, bool IsAnonymous, bool HasPermission, bool SkipsBodyLogging)
+    private sealed record AdminEndpoint(
+        string Route,
+        bool IsAnonymous,
+        AdminAccess? Access,
+        IReadOnlyList<string> Codes,
+        bool SkipsBodyLogging)
     {
         /// <summary>
         /// 与鉴权中间件一致：未声明鉴权类型或声明为无需鉴权，且没有接口权限（声明了权限的接口一律要求登录）
         /// </summary>
-        public bool IsEffectivelyAnonymous => IsAnonymous && !HasPermission;
+        public bool IsEffectivelyAnonymous => IsAnonymous && Access == null;
     }
 }

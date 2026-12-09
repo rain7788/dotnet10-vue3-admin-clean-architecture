@@ -2,6 +2,7 @@ using Art.Core.Services.Admin.System;
 using Art.Domain.Constants;
 using Art.Domain.Enums;
 using Art.Domain.Exceptions;
+using Art.Infra.Framework;
 using Art.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -141,7 +142,7 @@ public class SysMenuServiceTests
         await Assert.ThrowsAsync<ForbiddenException>(() =>
             scope.Menus.UpdatePermissionAsync(new UpdatePermissionRequest { Id = export.Id, Code = PermissionCodes.UserPage }));
 
-        Assert.False(await scope.Permission.HasAnyAsync([PermissionCodes.UserPage]));
+        Assert.False(await scope.Permission.AllowsAsync(PermissionMeta.Menu(PermissionCodes.UserPage)));
     }
 
     [Fact]

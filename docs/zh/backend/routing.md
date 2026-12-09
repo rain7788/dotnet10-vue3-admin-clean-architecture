@@ -38,19 +38,20 @@ public class SysUserRouter : IAdminRouterBase
         // 登录（覆盖鉴权 — 无需 Token；请求含密码，不记录正文）
         g.MapPost("login", async (LoginRequest req, SysUserService svc) =>
             await svc.LoginAsync(req))
-            .WithMetadata(new ApiMeta { AuthType = TokenType.无 })
+            .AllowAnonymous()
             .SkipBodyLogging()
             .WithSummary("登录");
 
         // 获取当前用户信息（默认需要平台 Token）
         g.MapGet("info", async (SysUserService svc) =>
             await svc.GetCurrentUserAsync())
+            .AllowAnyAdmin()
             .WithSummary("获取当前用户信息");
 
         // 获取用户列表（POST 传分页 + 筛选参数；需要用户管理页面权限）
         g.MapPost("list", async (UserListRequest req, SysUserService svc) =>
             await svc.GetUserListAsync(req))
-            .RequirePermission(PermissionCodes.UserPage)
+            .RequireMenu(PermissionCodes.UserPage)
             .WithSummary("获取用户列表");
 
         // 删除用户（需要删除按钮权限）
@@ -79,25 +80,25 @@ g.MapPost("list", async (UserListRequest req, SysUserService svc) =>
 
 ### 覆盖鉴权
 
-通过 `ApiMeta` 元数据覆盖默认的 Token 要求：
+在接口或分组上调用 `AllowAnonymous()` 跳过默认鉴权（底层写入 `ApiMeta { AuthType = TokenType.无 }`）：
 
 ```csharp
-// 设置为无需鉴权
-.WithMetadata(new ApiMeta { AuthType = TokenType.无 })
-
-// 或使用 AllowAnonymous
-.AllowAnonymous()
+g.MapGet("public-data", ...)
+    .AllowAnonymous();
 ```
 
 ### 接口元数据扩展
 
 | 扩展方法 | 作用 |
 | --- | --- |
-| `RequirePermission(params string[] codes)` | 接口权限，拥有任一权限标识即可访问，详见[认证鉴权](./authentication#接口权限) |
+| `RequireMenu(params string[] codes)` | 拥有任一指定菜单权限 |
+| `RequirePermission(params string[] codes)` | 拥有任一指定按钮权限 |
+| `RequireSuperAdmin()` | 仅超级管理员 |
+| `AllowAnyAdmin()` | 任意已登录的后台用户 |
 | `SkipBodyLogging()` | 不记录请求体和响应体，用于登录、改密、刷新 Token 等包含凭据的接口 |
 | `SkipRequestLogging()` | 成功请求不写请求日志，用于健康检查等高频探针接口；失败仍会记录 |
 
-`/admin/*` 下的接口必须声明 `RequirePermission`，或加入架构测试的“仅需登录”或“匿名”白名单，否则测试失败，详见[认证鉴权](./authentication#接口权限)。
+后台接口须在路由或分组上声明访问规则。漏配时普通管理员收到 403。仅登录及匿名接口还须登记到架构测试白名单，详见[认证鉴权](./authentication#接口权限)。
 
 ### Swagger 分组
 

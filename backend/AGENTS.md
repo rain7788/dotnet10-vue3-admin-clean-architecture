@@ -43,7 +43,7 @@
 
 - 常规 Service 使用 `[Service(ServiceLifetime.Scoped)]` 自动注册，不在 `Program.cs` 重复注册。
 - Admin、App、公开路由分别实现 `IAdminRouterBase`、`IAppRouterBase`、`ICommonRouterBase`；列表查询统一 POST，筛选和分页放请求体。
-- 使用 `.AllowAnonymous()` 或 `ApiMeta` 覆盖默认鉴权，不复制鉴权逻辑。
+- 后台接口必须显式声明访问规则（`RequireMenu`、`RequirePermission`、`RequireSuperAdmin` 或 `AllowAnyAdmin`）；需要匿名访问时使用 `.AllowAnonymous()`，不复制鉴权逻辑。
 - 使用现有业务异常，由中间件统一返回 `{ code, msg }`。
 
 ## Worker 与队列

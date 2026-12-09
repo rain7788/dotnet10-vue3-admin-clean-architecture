@@ -167,7 +167,7 @@ const SHARED_CODE_ROUTER = `public class SysRoleRouter : IAdminRouterBase
 
         roleGroup.MapPost("list", async (RoleListRequest req, SysRoleService svc) =>
             await svc.GetRoleListAsync(req))
-            .RequirePermission(PermissionCodes.RolePage)
+            .RequireMenu(PermissionCodes.RolePage)
             .WithSummary("获取角色列表");
 
         roleGroup.MapPost("update", async (UpdateRoleRequest req, SysRoleService svc) =>
@@ -249,7 +249,7 @@ const SHARED_CODE_ROUTER_EN = `public class SysRoleRouter : IAdminRouterBase
 
         roleGroup.MapPost("list", async (RoleListRequest req, SysRoleService svc) =>
             await svc.GetRoleListAsync(req))
-            .RequirePermission(PermissionCodes.RolePage)
+            .RequireMenu(PermissionCodes.RolePage)
             .WithSummary("Get role list");
 
         roleGroup.MapPost("update", async (UpdateRoleRequest req, SysRoleService svc) =>

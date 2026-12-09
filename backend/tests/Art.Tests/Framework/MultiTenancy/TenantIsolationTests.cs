@@ -13,7 +13,7 @@ namespace Art.Tests.Framework.MultiTenancy;
 
 public class TenantIsolationTests
 {
-    private static readonly ApiMeta AdminGroup = new() { AuthType = TokenType.平台端 };
+    private static readonly object[] LoginOnly = [new ApiMeta { AuthType = TokenType.平台端 }, PermissionMeta.AnyAdmin];
 
     [Fact]
     public async Task ReusedContextInstance_FollowsTheCurrentRequestTenant()
@@ -60,7 +60,7 @@ public class TenantIsolationTests
         harness.Headers["X-Tenant-Id"] = "other-tenant";
         harness.Headers["X-Ignore-Tenant-Filter"] = "true";
 
-        var result = await harness.InvokeAsync(token, AdminGroup);
+        var result = await harness.InvokeAsync(token, LoginOnly);
 
         Assert.Equal("default", result.RequestContext.TenantId);
         Assert.False(result.RequestContext.IgnoreTenantFilter);
@@ -75,7 +75,7 @@ public class TenantIsolationTests
         harness.Headers["X-Tenant-Id"] = "tenant-b";
         harness.Headers["X-Ignore-Tenant-Filter"] = "true";
 
-        var result = await harness.InvokeAsync(token, AdminGroup);
+        var result = await harness.InvokeAsync(token, LoginOnly);
 
         Assert.Equal("tenant-b", result.RequestContext.TenantId);
         Assert.False(result.RequestContext.IgnoreTenantFilter);

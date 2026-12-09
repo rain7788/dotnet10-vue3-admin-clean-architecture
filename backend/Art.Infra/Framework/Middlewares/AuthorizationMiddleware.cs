@@ -56,7 +56,7 @@ public class AuthorizationMiddleware
         requestContext.RequestIp = GetClientIpAddress(context);
 
         // 声明了接口权限的接口只对平台端用户开放，即使被误标记为匿名也必须登录
-        if (permissionMeta != null && (requiredTokenType == null || requiredTokenType == TokenType.无))
+        if (permissionMeta != null)
             requiredTokenType = TokenType.平台端;
 
         // 如果需要鉴权
@@ -84,14 +84,20 @@ public class AuthorizationMiddleware
         // 租户在认证后确定：普通用户只能使用登录上下文中的租户
         ResolveTenant(context.Request, requestContext);
 
-        // 接口权限校验（超级管理员直接放行）
-        if (permissionMeta != null && !await permissionChecker.HasAnyAsync(permissionMeta.Codes))
-            throw new ForbiddenException("没有操作权限");
-
-        // 记录用户信息到 Serilog DiagnosticContext（用于日志字段提取）
+        // 记录用户信息到 Serilog DiagnosticContext（放在权限校验前，确保 403 请求日志也包含用户信息）
         _diagnosticContext.Set("UserId", requestContext.Id > 0 ? requestContext.Id.ToString() : null);
         _diagnosticContext.Set("UserName", requestContext.Name);
         _diagnosticContext.Set("IpAddress", requestContext.RequestIp);
+
+        // 接口权限校验（超级管理员直接放行）
+        if (requiredTokenType == TokenType.平台端 && !await permissionChecker.AllowsAsync(permissionMeta))
+        {
+            _logger.LogWarning(
+                "后台权限拒绝 {RequestMethod} {RequestPath} UserId={UserId} TenantId={TenantId} Access={Access} Codes={Codes}",
+                context.Request.Method, context.Request.Path, requestContext.Id, requestContext.TenantId,
+                permissionMeta?.Access.ToString() ?? "未声明", string.Join(",", permissionMeta?.Codes ?? []));
+            throw new ForbiddenException("没有操作权限");
+        }
 
         // 日志记录（使用 LoggerScope）
         using (_logger.BeginScope(new Dictionary<string, object?>
@@ -223,11 +229,6 @@ public class AuthorizationMiddleware
                 })
                 .FirstOrDefaultAsync();
         }
-        // 如果需要支持玩家端，可以在这里添加
-        // else if (tokenInfo.Type == TokenType.玩家端)
-        // {
-        //     // 查询玩家表...
-        // }
 
         // 写入缓存
         if (userInfo != null)
@@ -265,13 +266,6 @@ public class AuthorizationMiddleware
                     .Where(x => x.Id == userId)
                     .ExecuteUpdateAsync(x => x.SetProperty(u => u.LastActiveTime, now));
             }
-            // 如果后续有玩家端，可以在这里扩展
-            // else if (tokenType == TokenType.玩家端)
-            // {
-            //     await dbContext.Player
-            //         .Where(x => x.Id == userId)
-            //         .ExecuteUpdateAsync(x => x.SetProperty(p => p.LastActiveTime, now));
-            // }
         }
         catch
         {

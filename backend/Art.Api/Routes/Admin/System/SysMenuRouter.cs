@@ -18,12 +18,13 @@ public class SysMenuRouter : IAdminRouterBase
         // 获取菜单树（管理端）
         menuGroup.MapGet("tree", async (SysMenuService service) =>
             await service.GetMenuTreeAsync())
-            .RequirePermission(PermissionCodes.MenuPage, PermissionCodes.RolePage)
+            .RequireMenu(PermissionCodes.MenuPage, PermissionCodes.RolePage)
             .WithSummary("获取菜单树");
 
         // 获取用户菜单（根据权限过滤）
         menuGroup.MapGet("user", async (SysMenuService service) =>
             await service.GetUserMenuAsync())
+            .AllowAnyAdmin()
             .WithSummary("获取用户菜单");
 
         // 新增/更新菜单

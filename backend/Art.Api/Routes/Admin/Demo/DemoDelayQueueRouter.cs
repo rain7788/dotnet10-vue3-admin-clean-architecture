@@ -14,7 +14,7 @@ public class DemoDelayQueueRouter : IAdminRouterBase
         var g = group.MapGroup("demo/delay-queue")
             .WithGroupName(ApiGroups.Admin)
             .WithTags("Demo-延迟队列")
-            .RequirePermission(PermissionCodes.DemoDelayQueuePage);
+            .RequireMenu(PermissionCodes.DemoDelayQueuePage);
 
         g.MapPost("enqueue", (DemoDelayEnqueueRequest request, DemoDelayQueueService service) =>
             Results.Ok(service.Enqueue(request)))

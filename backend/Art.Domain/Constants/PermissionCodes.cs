@@ -2,7 +2,8 @@ namespace Art.Domain.Constants;
 
 /// <summary>
 /// 后端接口权限标识
-/// 页面权限对应 sys_menu.code，按钮权限对应 sys_permission.code，两者共同组成用户的权限标识集合
+/// 页面权限对应 sys_menu.code，按钮权限对应 sys_permission.code，两类编码独立匹配
+/// 路由测试按常量名分类：页面常量以 Page 结尾，按钮常量使用其他后缀。
 /// </summary>
 public static class PermissionCodes
 {

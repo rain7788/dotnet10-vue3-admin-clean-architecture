@@ -1,21 +1,35 @@
 namespace Art.Infra.Framework;
 
+public enum AdminAccess
+{
+    Menu,
+    Button,
+    SuperAdmin,
+    AnyAdmin
+}
+
 /// <summary>
-/// 接口权限元数据：当前用户拥有任意一个权限标识即可访问
-/// 与 <see cref="ApiMeta"/> 分开存放，避免覆盖分组上的鉴权类型
+/// 后台接口访问规则，独立于分组的 Token 类型。菜单和按钮分别匹配，多个编码满足其一即可。
 /// </summary>
 public sealed class PermissionMeta
 {
-    public PermissionMeta(params string[] codes)
+    public static PermissionMeta AnyAdmin { get; } = new(AdminAccess.AnyAdmin, []);
+    public static PermissionMeta SuperAdmin { get; } = new(AdminAccess.SuperAdmin, []);
+
+    public static PermissionMeta Menu(params string[] codes) => new(AdminAccess.Menu, codes);
+    public static PermissionMeta Button(params string[] codes) => new(AdminAccess.Button, codes);
+
+    private PermissionMeta(AdminAccess access, string[]? codes)
     {
-        if (codes.Length == 0 || codes.Any(string.IsNullOrWhiteSpace))
+        var copy = codes == null ? [] : codes.ToArray();
+        if (access is AdminAccess.Menu or AdminAccess.Button &&
+            (copy.Length == 0 || copy.Any(string.IsNullOrWhiteSpace)))
             throw new ArgumentException("权限标识不能为空", nameof(codes));
 
-        Codes = codes;
+        Access = access;
+        Codes = copy;
     }
 
-    /// <summary>
-    /// 权限标识（满足任意一个即可）
-    /// </summary>
+    public AdminAccess Access { get; }
     public IReadOnlyList<string> Codes { get; }
 }

@@ -15,7 +15,7 @@ namespace Art.Tests.Framework.Authorization;
 /// </summary>
 public class SessionLifecycleTests
 {
-    private static readonly ApiMeta AdminGroup = new() { AuthType = TokenType.平台端 };
+    private static readonly object[] LoginOnly = [new ApiMeta { AuthType = TokenType.平台端 }, PermissionMeta.AnyAdmin];
 
     [Fact]
     public async Task Logout_InvalidatesAccessTokenRefreshTokenAndCache()
@@ -32,7 +32,7 @@ public class SessionLifecycleTests
             refreshToken = issued.RefreshToken;
         }
 
-        Assert.True((await harness.InvokeAsync(token, AdminGroup)).NextCalled);
+        Assert.True((await harness.InvokeAsync(token, LoginOnly)).NextCalled);
         Assert.NotEmpty(harness.Cache.CachedTokenHashes);
 
         using (var scope = new AdminScope(db, user, harness.Cache))
@@ -42,7 +42,7 @@ public class SessionLifecycleTests
         }
 
         Assert.Empty(harness.Cache.CachedTokenHashes);
-        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, LoginOnly));
         using (var scope = new AdminScope(db, user, harness.Cache))
             await Assert.ThrowsAsync<UnauthorizedException>(() => scope.Users.RefreshTokenAsync(refreshToken));
     }
@@ -55,7 +55,7 @@ public class SessionLifecycleTests
         var user = db.AddUser("user");
         var current = await harness.LoginAsync(user);
         var otherDevice = await harness.LoginAsync(user);
-        await harness.InvokeAsync(otherDevice, AdminGroup);
+        await harness.InvokeAsync(otherDevice, LoginOnly);
 
         using (var scope = new AdminScope(db, user, harness.Cache))
         {
@@ -63,8 +63,8 @@ public class SessionLifecycleTests
             await scope.Users.ChangePasswordAsync(new ChangePasswordRequest { OldPassword = "old-password", NewPassword = "new-password" });
         }
 
-        Assert.True((await harness.InvokeAsync(current, AdminGroup)).NextCalled);
-        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(otherDevice, AdminGroup));
+        Assert.True((await harness.InvokeAsync(current, LoginOnly)).NextCalled);
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(otherDevice, LoginOnly));
     }
 
     [Fact]
@@ -75,12 +75,12 @@ public class SessionLifecycleTests
         var root = db.AddUser("root", isSuper: true);
         var user = db.AddUser("user");
         var token = await harness.LoginAsync(user);
-        Assert.True((await harness.InvokeAsync(token, AdminGroup)).NextCalled);
+        Assert.True((await harness.InvokeAsync(token, LoginOnly)).NextCalled);
 
         using (var scope = new AdminScope(db, root, harness.Cache))
             await scope.Users.UpdateUserAsync(new UpdateUserRequest { Id = user.Id, Status = ActiveStatus.不可用 });
 
-        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, LoginOnly));
     }
 
     [Fact]
@@ -91,12 +91,12 @@ public class SessionLifecycleTests
         var root = db.AddUser("root", isSuper: true);
         var user = db.AddUser("user");
         var token = await harness.LoginAsync(user);
-        await harness.InvokeAsync(token, AdminGroup);
+        await harness.InvokeAsync(token, LoginOnly);
 
         using (var scope = new AdminScope(db, root, harness.Cache))
             await scope.Users.UpdateUserAsync(new UpdateUserRequest { Id = user.Id, Password = "reset-password" });
 
-        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, LoginOnly));
     }
 
     [Fact]
@@ -112,7 +112,7 @@ public class SessionLifecycleTests
             ExpiresAt = DateTime.Now.AddSeconds(-1)
         }, TimeSpan.FromMinutes(10));
 
-        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, LoginOnly));
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public class SessionLifecycleTests
                 .ExecuteUpdateAsync(x => x.SetProperty(t => t.ExpirationTime, DateTime.Now.AddSeconds(30)));
         }
 
-        await harness.InvokeAsync(token, AdminGroup);
+        await harness.InvokeAsync(token, LoginOnly);
 
         var cachedUntil = harness.Cache.ExpiresAtOf(hash);
         Assert.NotNull(cachedUntil);
@@ -177,13 +177,13 @@ public class SessionLifecycleTests
         });
         harness.Interceptors.Add(revokeMidRequest);
 
-        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, LoginOnly));
         Assert.True(revokeMidRequest.Fired);
         Assert.Empty(memory.CachedTokenHashes);
         // 回填过程中的任何时刻，并发请求都不能从缓存读到已撤销的会话
         Assert.Empty(probe.ServedRevoked);
 
         harness.Interceptors.Clear();
-        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, LoginOnly));
     }
 }

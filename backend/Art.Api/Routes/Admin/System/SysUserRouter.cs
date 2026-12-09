@@ -1,7 +1,5 @@
 using Art.Core.Services.Admin.System;
 using Art.Domain.Constants;
-using Art.Domain.Enums;
-using Art.Infra.Framework;
 using Art.Infra.Framework.Routes;
 
 namespace Art.Api.Routes.Admin.System;
@@ -20,14 +18,14 @@ public class SysUserRouter : IAdminRouterBase
         // 登录（无需鉴权）
         userGroup.MapPost("login", async (LoginRequest request, SysUserService service) =>
             await service.LoginAsync(request))
-            .WithMetadata(new ApiMeta { AuthType = TokenType.无 })
+            .AllowAnonymous()
             .SkipBodyLogging()
             .WithSummary("登录");
 
         // 刷新 Token（无需鉴权）
         userGroup.MapPost("token/refresh", async (RefreshTokenRequest request, SysUserService service) =>
             await service.RefreshTokenAsync(request.RefreshToken))
-            .WithMetadata(new ApiMeta { AuthType = TokenType.无 })
+            .AllowAnonymous()
             .SkipBodyLogging()
             .WithSummary("刷新Token");
 
@@ -37,13 +35,14 @@ public class SysUserRouter : IAdminRouterBase
             await service.LogoutAsync(request?.RefreshToken);
             return Results.Ok(new { message = "已退出登录" });
         })
-            .WithMetadata(new ApiMeta { AuthType = TokenType.无 })
+            .AllowAnonymous()
             .SkipBodyLogging()
             .WithSummary("退出登录");
 
         // 获取当前用户信息
         userGroup.MapGet("info", async (SysUserService service) =>
             await service.GetCurrentUserAsync())
+            .AllowAnyAdmin()
             .WithSummary("获取当前用户信息");
 
         // 修改密码
@@ -53,12 +52,13 @@ public class SysUserRouter : IAdminRouterBase
             return Results.Ok(new { message = "密码修改成功" });
         })
             .SkipBodyLogging()
+            .AllowAnyAdmin()
             .WithSummary("修改密码");
 
         // 获取用户列表
         userGroup.MapPost("list", async (UserListRequest request, SysUserService service) =>
             await service.GetUserListAsync(request))
-            .RequirePermission(PermissionCodes.UserPage)
+            .RequireMenu(PermissionCodes.UserPage)
             .WithSummary("获取用户列表");
 
         // 新增/更新用户

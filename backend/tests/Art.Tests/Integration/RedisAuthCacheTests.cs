@@ -17,7 +17,7 @@ namespace Art.Tests.Integration;
 [Trait("Category", "Integration")]
 public class RedisAuthCacheTests
 {
-    private static readonly ApiMeta AdminGroup = new() { AuthType = TokenType.平台端 };
+    private static readonly object[] LoginOnly = [new ApiMeta { AuthType = TokenType.平台端 }, PermissionMeta.AnyAdmin];
 
     [IntegrationFact(IntegrationDependency.Redis)]
     public void LoginFailures_IncrementAtomically_AndHealCountersWithoutExpiry()
@@ -93,12 +93,12 @@ public class RedisAuthCacheTests
         });
         harness.Interceptors.Add(revokeMidRequest);
 
-        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, LoginOnly));
         Assert.True(revokeMidRequest.Fired);
         Assert.Null(cache.GetUser(TokenHelper.Hash(token)));
         Assert.Empty(cache.ServedRevoked);
 
         harness.Interceptors.Clear();
-        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, AdminGroup));
+        await Assert.ThrowsAsync<UnauthorizedException>(() => harness.InvokeAsync(token, LoginOnly));
     }
 }

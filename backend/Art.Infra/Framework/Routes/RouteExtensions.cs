@@ -59,30 +59,44 @@ public static class RouteExtensions
     }
 
     /// <summary>
-    /// 设置接口无需鉴权
+    /// 设置接口无需鉴权（具体类型重载，优先于 ASP.NET Core 内置泛型 AllowAnonymous）
     /// </summary>
     public static RouteHandlerBuilder AllowAnonymous(this RouteHandlerBuilder builder)
-    {
-        return builder.WithMetadata(new ApiMeta { AuthType = TokenType.无 });
-    }
+        => builder.WithMetadata(new ApiMeta { AuthType = TokenType.无 });
 
     /// <summary>
-    /// 设置接口需要指定 Token 类型
+    /// 设置分组无需鉴权（具体类型重载，优先于 ASP.NET Core 内置泛型 AllowAnonymous）
     /// </summary>
-    public static RouteHandlerBuilder RequireAuth(this RouteHandlerBuilder builder, TokenType tokenType)
-    {
-        return builder.WithMetadata(new ApiMeta { AuthType = tokenType });
-    }
+    public static RouteGroupBuilder AllowAnonymous(this RouteGroupBuilder builder)
+        => builder.WithMetadata(new ApiMeta { AuthType = TokenType.无 });
 
     /// <summary>
-    /// 设置接口权限：当前用户拥有任意一个权限标识即可访问（超级管理员直接放行）
-    /// 权限标识为 sys_menu.code（页面）或 sys_permission.code（按钮），见 PermissionCodes
+    /// 允许任意已登录的平台端用户访问（同一接口或分组重复声明访问规则时，后者覆盖前者，非组合条件）
+    /// </summary>
+    public static TBuilder AllowAnyAdmin<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+        => builder.WithMetadata(PermissionMeta.AnyAdmin);
+
+    /// <summary>
+    /// 仅允许超级管理员访问（同一接口或分组重复声明访问规则时，后者覆盖前者，非组合条件）
+    /// </summary>
+    public static TBuilder RequireSuperAdmin<TBuilder>(this TBuilder builder)
+        where TBuilder : IEndpointConventionBuilder
+        => builder.WithMetadata(PermissionMeta.SuperAdmin);
+
+    /// <summary>
+    /// 要求任一页面权限（sys_menu.code；重复声明访问规则时后者覆盖前者，非组合条件）
+    /// </summary>
+    public static TBuilder RequireMenu<TBuilder>(this TBuilder builder, params string[] codes)
+        where TBuilder : IEndpointConventionBuilder
+        => builder.WithMetadata(PermissionMeta.Menu(codes));
+
+    /// <summary>
+    /// 要求任一按钮权限（sys_permission.code；重复声明访问规则时后者覆盖前者，非组合条件）
     /// </summary>
     public static TBuilder RequirePermission<TBuilder>(this TBuilder builder, params string[] codes)
         where TBuilder : IEndpointConventionBuilder
-    {
-        return builder.WithMetadata(new PermissionMeta(codes));
-    }
+        => builder.WithMetadata(PermissionMeta.Button(codes));
 
     /// <summary>
     /// 不记录请求体和响应体（用于包含密码、令牌等凭据的接口）

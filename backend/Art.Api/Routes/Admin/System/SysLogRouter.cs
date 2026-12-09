@@ -19,7 +19,7 @@ public class SysLogRouter : IAdminRouterBase
         // 获取日志列表
         logGroup.MapPost("list", async (SysLogListRequest request, SysLogService service) =>
             await service.GetListAsync(request))
-            .RequirePermission(PermissionCodes.LogPage)
+            .RequireMenu(PermissionCodes.LogPage)
             .WithSummary("获取日志列表");
     }
 }

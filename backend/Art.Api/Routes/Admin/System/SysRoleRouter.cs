@@ -18,13 +18,13 @@ public class SysRoleRouter : IAdminRouterBase
         // 获取角色列表
         roleGroup.MapPost("list", async (RoleListRequest request, SysRoleService service) =>
             await service.GetRoleListAsync(request))
-            .RequirePermission(PermissionCodes.RolePage)
+            .RequireMenu(PermissionCodes.RolePage)
             .WithSummary("获取角色列表");
 
         // 获取角色选择列表
         roleGroup.MapGet("select", async (SysRoleService service) =>
             await service.GetRoleSelectListAsync())
-            .RequirePermission(PermissionCodes.UserPage, PermissionCodes.RolePage)
+            .RequireMenu(PermissionCodes.UserPage, PermissionCodes.RolePage)
             .WithSummary("获取角色选择列表");
 
         // 新增/更新角色

@@ -95,11 +95,7 @@ Swagger 在以下任一条件满足时启用，正式生产环境默认关闭，
 ## 覆盖鉴权
 
 ```csharp
-// 某个接口跳过鉴权
+// 接口或分组跳过鉴权
 g.MapGet("public-data", ...)
     .AllowAnonymous();
-
-// 或使用 ApiMeta 指定
-g.MapGet("public-data", ...)
-    .WithMetadata(new ApiMeta { AuthType = TokenType.无 });
 ```

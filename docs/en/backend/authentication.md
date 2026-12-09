@@ -76,22 +76,24 @@ Permission codes come from `sys_menu.code` (pages) and `sys_permission.code` (bu
 
 ```csharp
 userGroup.MapPost("list", ...)
-    .RequirePermission(PermissionCodes.UserPage);                          // User management page
+    .RequireMenu(PermissionCodes.UserPage);                          // User management page
 
 userGroup.MapPost("update", ...)
     .RequirePermission(PermissionCodes.UserAdd, PermissionCodes.UserEdit); // Any one of them is enough
 
 // It can also be applied to a group, covering every endpoint in it (as the demo routes do)
-var demo = group.MapGroup("demo/queue").RequirePermission(PermissionCodes.DemoMessageQueuePage);
+var demo = group.MapGroup("demo/queue").RequireMenu(PermissionCodes.DemoMessageQueuePage);
 ```
 
 - A user's permissions are the codes of the **effective** menus and buttons linked to the user's **active** roles. Disabled roles grant nothing. A menu is effective only when it and all of its ancestors are active, and a button also needs to be active itself and belong to an effective menu. Disabling a menu or directory therefore also turns off the endpoint permissions of every page and button under it.
-- Page codes and button codes form a single permission set, so a code must be unique across both `sys_menu` and `sys_permission`. Creating a menu or button, or changing a code, checks and saves the code in one serializable transaction. If two requests submit the same code at once, only one succeeds and the other is asked to retry. Only super admins can change the code of an existing menu or button, because renaming it changes what every role assigned to it can do.
-- When `RequirePermission` lists several codes, any one of them grants access. Super admins always pass.
+- Menu and button codes are matched separately. Identical codes cannot grant access across types. Configuration still requires unique codes across `sys_menu` and `sys_permission`. Creating a menu or button, or changing a code, checks and saves the code in one serializable transaction. If two requests submit the same code at once, only one succeeds and the other is asked to retry. Only super admins can change the code of an existing menu or button, because renaming it changes what every role assigned to it can do.
+- When `RequireMenu` (menus) or `RequirePermission` (buttons) lists several codes, any one of them grants access. Super admins always pass.
 - When one endpoint handles both create and edit, the service also checks the add or edit permission depending on whether `Id` is present.
 - Non-super users cannot modify a super admin, cannot assign roles, menus or buttons they don't hold themselves, and cannot delete the currently logged-in user.
 - Non-super users can only edit, reset the password of, or delete users whose roles they all hold themselves (including the target's disabled roles). They can only edit or delete roles whose menus and buttons are all within their own grants, so they cannot take over or weaken more privileged accounts and roles.
-- Every new `/admin/*` endpoint must declare `RequirePermission` or be added to an allow list in the architecture tests (`AdminRoutePermissionTests`). Otherwise the tests fail. Endpoints that only need a login go in the "login only" list (for example user info, change password), and endpoints that need no login go in the "anonymous" list (currently only login, token refresh and logout). Entries that no longer exist or no longer match their list also fail the tests.
+- `RequireSuperAdmin()` restricts access to super admins. `AllowAnyAdmin()` accepts any signed-in admin for their profile, password change and personal menu. Endpoint rules override group rules.
+- A missing access rule on a platform endpoint returns 403 for ordinary admins. The middleware logs the HTTP method, path, user ID, tenant, rule type and required codes when it denies access.
+- `AdminRoutePermissionTests` checks every admin endpoint for an access rule. Register login-only and anonymous endpoints in their respective allow lists. Anonymous endpoints currently cover login, token refresh and logout.
 
 ## Passwords and Login Protection
 

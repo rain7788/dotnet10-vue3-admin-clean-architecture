@@ -23,7 +23,7 @@ public class UserRouter : IAdminRouterBase
 
         g.MapPost("list", async (UserListRequest req, UserService svc)
             => await svc.GetListAsync(req))
-            .RequirePermission(PermissionCodes.UserPage)
+            .RequireMenu(PermissionCodes.UserPage)
             .WithSummary("User List");
 
         g.MapPost("save", async (UserSaveRequest req, UserService svc)
@@ -78,25 +78,25 @@ g.MapPost("list", async (
 
 ### Override Authentication
 
+Call `AllowAnonymous()` on an endpoint or group to skip default authentication (writes `ApiMeta { AuthType = TokenType.无 }`):
+
 ```csharp
-// Allow anonymous access
 g.MapGet("public-data", ...)
     .AllowAnonymous();
-
-// Or use ApiMeta
-g.MapGet("public-data", ...)
-    .WithMetadata(new ApiMeta { AuthType = TokenType.无 });
 ```
 
 ### Endpoint Metadata Extensions
 
 | Extension | Purpose |
 | --- | --- |
-| `RequirePermission(params string[] codes)` | Endpoint permission; any one of the codes grants access. See [Authentication](./authentication#endpoint-permissions) |
+| `RequireMenu(params string[] codes)` | Any listed menu grant |
+| `RequirePermission(params string[] codes)` | Any listed button grant |
+| `RequireSuperAdmin()` | Super admins only |
+| `AllowAnyAdmin()` | Any signed-in admin |
 | `SkipBodyLogging()` | Don't log request and response bodies, for endpoints carrying credentials such as login, change password and token refresh |
 | `SkipRequestLogging()` | Don't write request logs for successful calls, for high-frequency probes such as health checks; failures are still logged |
 
-Every `/admin/*` endpoint must declare `RequirePermission` or be on the "login only" or "anonymous" allow list in the architecture tests, otherwise the tests fail. See [Authentication](./authentication#endpoint-permissions).
+Declare an access rule on each admin endpoint or its group. Missing rules return 403 for ordinary admins. Register login-only and anonymous routes in the test allow lists. See [Authentication](./authentication#endpoint-permissions).
 
 ## Multi-Client Support
 

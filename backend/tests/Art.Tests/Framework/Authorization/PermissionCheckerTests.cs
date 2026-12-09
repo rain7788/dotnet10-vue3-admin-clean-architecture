@@ -1,4 +1,5 @@
 using Art.Domain.Enums;
+using Art.Domain.Exceptions;
 using Art.Infra.Framework;
 using Art.Tests.TestSupport;
 using Xunit;
@@ -22,7 +23,8 @@ public class PermissionCheckerTests
         await using var context = db.CreateDbContext();
         var grants = await new PermissionChecker(context, new RequestContext()).GetGrantsAsync(user.Id);
 
-        Assert.Equal(["system:user:add", "user"], grants.Codes.Order());
+        Assert.Equal(["system:user:add"], grants.ButtonCodes);
+        Assert.Equal(["user"], grants.MenuCodes);
         Assert.Contains(role.Id, grants.RoleIds);
     }
 
@@ -41,7 +43,8 @@ public class PermissionCheckerTests
         var grants = await new PermissionChecker(context, new RequestContext()).GetGrantsAsync(user.Id);
 
         Assert.Empty(grants.RoleIds);
-        Assert.Empty(grants.Codes);
+        Assert.Empty(grants.MenuCodes);
+        Assert.Empty(grants.ButtonCodes);
     }
 
     [Fact]
@@ -60,7 +63,8 @@ public class PermissionCheckerTests
         await using var context = db.CreateDbContext();
         var grants = await new PermissionChecker(context, new RequestContext()).GetGrantsAsync(user.Id);
 
-        Assert.Equal(["user"], grants.Codes);
+        Assert.Equal(["user"], grants.MenuCodes);
+        Assert.Empty(grants.ButtonCodes);
     }
 
     [Fact]
@@ -77,7 +81,8 @@ public class PermissionCheckerTests
 
         var grants = await checker.GetGrantsAsync(user.Id);
 
-        Assert.Empty(grants.Codes);
+        Assert.Empty(grants.MenuCodes);
+        Assert.Empty(grants.ButtonCodes);
         Assert.Empty(grants.PermissionIds);
         Assert.False(await checker.HasAnyAsync(["system:user:delete"]));
     }
@@ -99,7 +104,8 @@ public class PermissionCheckerTests
         await using var context = db.CreateDbContext();
         var grants = await new PermissionChecker(context, new RequestContext()).GetGrantsAsync(user.Id);
 
-        Assert.Equal(["dashboard"], grants.Codes);
+        Assert.Equal(["dashboard"], grants.MenuCodes);
+        Assert.Empty(grants.ButtonCodes);
     }
 
     [Fact]
@@ -127,5 +133,36 @@ public class PermissionCheckerTests
         var ids = await new PermissionChecker(context, new RequestContext()).GetMenuIdsWithAncestorsAsync([grandChild.Id]);
 
         Assert.Equal(new[] { root.Id, child.Id, grandChild.Id }.Order(), ids.Order());
+    }
+
+    [Fact]
+    public void PermissionMeta_RejectsInvalidCodes_AndCopiesInputArray()
+    {
+        Assert.Throws<ArgumentException>(() => PermissionMeta.Menu());
+        Assert.Throws<ArgumentException>(() => PermissionMeta.Menu(null!));
+        Assert.Throws<ArgumentException>(() => PermissionMeta.Menu(" "));
+        Assert.Throws<ArgumentException>(() => PermissionMeta.Button());
+        Assert.Throws<ArgumentException>(() => PermissionMeta.Button(null!));
+        Assert.Throws<ArgumentException>(() => PermissionMeta.Button("system:user:add", ""));
+
+        var source = new[] { "user" };
+        var meta = PermissionMeta.Menu(source);
+        source[0] = "role";
+
+        Assert.Equal(["user"], meta.Codes);
+    }
+
+    [Fact]
+    public async Task HasAny_AndEnsureAny_OnlyMatchButtonCodes()
+    {
+        using var db = new TestDatabase();
+        var user = db.AddUserWithGrants("operator", "user", "system:user:edit");
+        await using var context = db.CreateDbContext();
+        var checker = new PermissionChecker(context, new RequestContext { Id = user.Id });
+
+        Assert.False(await checker.HasAnyAsync("user"));
+        await Assert.ThrowsAsync<ForbiddenException>(() => checker.EnsureAnyAsync("user"));
+        Assert.True(await checker.HasAnyAsync("system:user:edit"));
+        await checker.EnsureAnyAsync("system:user:edit");
     }
 }

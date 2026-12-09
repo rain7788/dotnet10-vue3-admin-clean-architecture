@@ -8,7 +8,7 @@ namespace Art.Infra.Framework;
 
 /// <summary>
 /// 后台用户权限校验
-/// 权限标识 = 用户所有启用角色拥有的有效菜单编码 + 所属菜单有效的启用按钮权限编码；超级管理员拥有全部权限。
+/// 用户授权包含启用角色拥有的有效菜单编码与所属菜单有效的启用按钮权限编码，两类编码独立匹配；超级管理员拥有全部权限。
 /// 有效菜单指自身及所有上级菜单都启用。
 /// 每次请求实时查询数据库，角色、菜单、权限的启用状态和分配关系变更后立即生效。
 /// </summary>
@@ -67,7 +67,8 @@ public class PermissionChecker
             roleIds.ToHashSet(),
             menus.Select(x => x.Id).ToHashSet(),
             permissions.Select(x => x.Id).ToHashSet(),
-            menus.Select(x => x.Code).Concat(permissions.Select(x => x.Code)).ToHashSet(StringComparer.Ordinal));
+            menus.Select(x => x.Code).ToHashSet(StringComparer.Ordinal),
+            permissions.Select(x => x.Code).ToHashSet(StringComparer.Ordinal));
     }
 
     /// <summary>
@@ -111,9 +112,11 @@ public class PermissionChecker
     }
 
     /// <summary>
-    /// 当前用户是否拥有任意一个权限标识
+    /// 当前用户是否拥有任意一个按钮权限（sys_permission.code）
     /// </summary>
-    public async Task<bool> HasAnyAsync(IEnumerable<string> codes)
+    public Task<bool> HasAnyAsync(params string[] codes) => AllowsAsync(PermissionMeta.Button(codes));
+
+    public async Task<bool> AllowsAsync(PermissionMeta? rule)
     {
         if (!_user.IsAuthenticated)
             return false;
@@ -121,12 +124,24 @@ public class PermissionChecker
         if (_user.IsSuper)
             return true;
 
+        if (rule == null || rule.Access == AdminAccess.SuperAdmin)
+            return false;
+
+        if (rule.Access == AdminAccess.AnyAdmin)
+            return true;
+
         var grants = await GetCurrentUserGrantsAsync();
-        return codes.Any(grants.Codes.Contains);
+        var available = rule.Access switch
+        {
+            AdminAccess.Menu => grants.MenuCodes,
+            AdminAccess.Button => grants.ButtonCodes,
+            _ => null
+        };
+        return available != null && rule.Codes.Any(available.Contains);
     }
 
     /// <summary>
-    /// 校验当前用户拥有任意一个权限标识，否则抛出 403
+    /// 校验当前用户拥有任意一个按钮权限（sys_permission.code），否则抛出 403
     /// </summary>
     public async Task EnsureAnyAsync(params string[] codes)
     {
@@ -171,18 +186,21 @@ public sealed class UserGrants
         new HashSet<long>(),
         new HashSet<long>(),
         new HashSet<long>(),
+        new HashSet<string>(StringComparer.Ordinal),
         new HashSet<string>(StringComparer.Ordinal));
 
     public UserGrants(
         IReadOnlySet<long> roleIds,
         IReadOnlySet<long> menuIds,
         IReadOnlySet<long> permissionIds,
-        IReadOnlySet<string> codes)
+        IReadOnlySet<string> menuCodes,
+        IReadOnlySet<string> buttonCodes)
     {
         RoleIds = roleIds;
         MenuIds = menuIds;
         PermissionIds = permissionIds;
-        Codes = codes;
+        MenuCodes = menuCodes;
+        ButtonCodes = buttonCodes;
     }
 
     /// <summary>
@@ -200,8 +218,6 @@ public sealed class UserGrants
     /// </summary>
     public IReadOnlySet<long> PermissionIds { get; }
 
-    /// <summary>
-    /// 权限标识集合（菜单编码 + 按钮权限编码）
-    /// </summary>
-    public IReadOnlySet<string> Codes { get; }
+    public IReadOnlySet<string> MenuCodes { get; }
+    public IReadOnlySet<string> ButtonCodes { get; }
 }

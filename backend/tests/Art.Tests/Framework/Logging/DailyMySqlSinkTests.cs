@@ -64,6 +64,7 @@ public class DailyMySqlSinkTests
         var logEvent = CreateEvent(
             new LogEventProperty("Request", new ScalarValue("""{"password":"pwd-123"}""")),
             new LogEventProperty("Response", new ScalarValue("""{"token":"sc_abc"}""")),
+            new LogEventProperty("RequestMethod", new ScalarValue("POST")),
             new LogEventProperty("RequestPath", new ScalarValue("/admin/system/user/update")));
 
         var properties = DailyMySqlSink.ExtractProperties(logEvent);
@@ -72,6 +73,7 @@ public class DailyMySqlSinkTests
         Assert.DoesNotContain("Request\"", properties.Json);
         Assert.DoesNotContain("pwd-123", properties.Request);
         Assert.DoesNotContain("sc_abc", properties.Response);
+        Assert.Equal("POST", properties.RequestMethod);
         Assert.Equal("/admin/system/user/update", properties.RequestPath);
     }
 

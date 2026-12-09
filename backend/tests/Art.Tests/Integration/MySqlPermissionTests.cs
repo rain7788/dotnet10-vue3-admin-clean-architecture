@@ -39,7 +39,8 @@ public class MySqlPermissionTests
 
         var grants = await new PermissionChecker(context, new RequestContext()).GetGrantsAsync(user.Id);
 
-        Assert.Equal([standalone.Code], grants.Codes);
+        Assert.Equal([standalone.Code], grants.MenuCodes);
+        Assert.Empty(grants.ButtonCodes);
     }
 
     [IntegrationFact(IntegrationDependency.MySql)]

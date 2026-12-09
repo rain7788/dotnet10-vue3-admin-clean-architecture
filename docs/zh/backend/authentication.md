@@ -76,22 +76,24 @@ Redis 缓存的过期时间不会超过 Token 本身的剩余有效期（生产�
 
 ```csharp
 userGroup.MapPost("list", ...)
-    .RequirePermission(PermissionCodes.UserPage);                          // 用户管理页面
+    .RequireMenu(PermissionCodes.UserPage);                          // 用户管理页面
 
 userGroup.MapPost("update", ...)
     .RequirePermission(PermissionCodes.UserAdd, PermissionCodes.UserEdit); // 拥有任一权限即可
 
 // 也可以加在分组上，对分组内所有接口生效（Demo 路由即如此）
-var demo = group.MapGroup("demo/queue").RequirePermission(PermissionCodes.DemoMessageQueuePage);
+var demo = group.MapGroup("demo/queue").RequireMenu(PermissionCodes.DemoMessageQueuePage);
 ```
 
 - 用户的权限 = 其**启用**角色关联的**有效**菜单和按钮权限的编码；禁用的角色不会授予任何权限。菜单自身及所有上级菜单都启用才算有效，按钮权限还要求自身启用且所属菜单有效，因此禁用一个菜单或目录会同时停用其下所有页面和按钮的接口权限。
-- 页面编码和按钮编码合并为同一个权限标识集合，因此编码必须跨 `sys_menu`、`sys_permission` 两张表唯一。新增菜单或按钮、修改编码时，检查与保存在同一个可串行化事务中完成，并发提交同一编码时只有一个会成功，另一个提示稍后重试。已有菜单和按钮的编码只有超级管理员可以修改，因为改名会改变所有分配了该项的角色能做什么。
-- `RequirePermission` 传入多个编码时，拥有任意一个即可访问；超级管理员直接放行。
+- 菜单和按钮分别匹配，即使编码相同也不能互相授权。配置时编码仍须跨 `sys_menu`、`sys_permission` 两张表唯一。新增菜单或按钮、修改编码时，检查与保存在同一个可串行化事务中完成，并发提交同一编码时只有一个会成功，另一个提示稍后重试。已有菜单和按钮的编码只有超级管理员可以修改，因为改名会改变所有分配了该项的角色能做什么。
+- `RequireMenu` 和 `RequirePermission` 分别校验菜单和按钮。传入多个编码时，拥有任意一个即可访问；超级管理员直接放行。
 - 新增和编辑共用一个接口时，Service 内部还会按 `Id` 是否存在分别校验新增或编辑权限。
 - 非超级管理员不能修改超级管理员，不能分配自己未拥有的角色、菜单或按钮权限，也不能删除当前登录用户。
 - 非超级管理员只能编辑、重置密码或删除“所有角色自己都拥有”的用户（目标用户已禁用的角色也计算在内），只能编辑或删除菜单和按钮都在自己授权范围内的角色，不能接管或削弱权限更高的账号和角色。
-- `/admin/*` 下新增接口必须声明 `RequirePermission`，或加入架构测试（`AdminRoutePermissionTests`）中的白名单，否则测试失败：只需登录的接口加入“仅需登录”白名单（如获取个人信息、修改密码），无需登录的接口加入“匿名”白名单（目前只有登录、刷新 Token、退出登录）。白名单中已不存在或类型不符的条目同样会让测试失败。
+- `RequireSuperAdmin()` 仅允许超级管理员访问。`AllowAnyAdmin()` 允许任意已登录的后台用户访问，用于个人信息、修改密码和个人菜单。接口上的规则优先于分组规则。
+- 平台端接口漏配访问规则时，普通管理员收到 403。中间件拒绝访问时记录请求方法、路径、用户 ID、租户、规则类型和所需编码。
+- `AdminRoutePermissionTests` 检查所有后台接口的声明。仅登录和匿名接口还须分别登记到对应白名单。匿名接口目前包括登录、刷新 Token 和退出登录。
 
 ## 密码与登录防护
 
