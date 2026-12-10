@@ -79,6 +79,8 @@ Log.Information("Redis 已初始化，雪花ID生成器已启用 (通过 Redis �
 
 services.AddMemoryCache();
 
+services.AddHostedService<EfCoreWarmup>();
+
 // 健康检查：/common/health/ready 检查 MySQL 和 Redis
 services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("mysql", timeout: TimeSpan.FromSeconds(3))
