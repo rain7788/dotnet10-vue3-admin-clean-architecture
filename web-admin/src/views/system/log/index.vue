@@ -4,7 +4,9 @@
     <header class="obs-list-head">
       <div>
         <h1 class="obs-list-title">系统日志</h1>
-        <p class="obs-list-sub">基于 Serilog 按日分表存储的结构化请求与异常审计记录，点击任意行查看详情。</p>
+        <p class="obs-list-sub"
+          >基于 Serilog 按日分表存储的结构化请求与异常审计记录，点击任意行查看详情。</p
+        >
       </div>
     </header>
 
@@ -124,7 +126,9 @@
         <!-- 按需激活的筛选芯片 -->
         <span v-if="searchForm.level" class="obs-filter-chip">
           级别: {{ LogLevelDisplayMap[searchForm.level] || searchForm.level }}
-          <button type="button" class="obs-filter-chip-close" @click="clearField('level')">×</button>
+          <button type="button" class="obs-filter-chip-close" @click="clearField('level')"
+            >×</button
+          >
         </span>
         <span v-if="searchForm.statusCode !== undefined" class="obs-filter-chip art-mono">
           HTTP {{ searchForm.statusCode }}
@@ -250,9 +254,13 @@
         {
           prop: 'timestamp',
           label: '时间',
-          width: 148,
+          width: 152,
           formatter: (row: any) =>
-            h('span', { class: 'art-mono text-xs text-g-600' }, formatTimestamp(row.timestamp))
+            h(
+              'span',
+              { class: 'art-mono text-xs text-g-600 whitespace-nowrap' },
+              formatTimestamp(row.timestamp)
+            )
         },
         {
           prop: 'level',
@@ -275,7 +283,7 @@
         {
           prop: 'statusCode',
           label: '状态码',
-          width: 68,
+          width: 70,
           formatter: (row: any) => {
             const statusCode = row.statusCode
             return h(
@@ -307,7 +315,7 @@
         {
           prop: 'requestPath',
           label: '请求路径',
-          minWidth: 165,
+          minWidth: 160,
           showOverflowTooltip: true,
           formatter: (row: any) =>
             h('span', { class: 'art-mono text-xs text-g-900' }, row.requestPath || '-')
@@ -315,21 +323,27 @@
         {
           prop: 'userName',
           label: '用户',
-          width: 84,
+          width: 112,
           showOverflowTooltip: true,
           formatter: (row: any) => row.userName || '-'
         },
         {
           prop: 'ipAddress',
           label: 'IP 地址',
-          width: 108,
+          width: 148,
+          showOverflowTooltip: true,
           formatter: (row: any) =>
-            h('span', { class: 'art-mono text-xs text-g-600' }, row.ipAddress || '-')
+            h(
+              'span',
+              { class: 'art-mono text-xs text-g-600 whitespace-nowrap' },
+              row.ipAddress || '-'
+            )
         },
         {
           prop: 'elapsed',
           label: '耗时',
-          width: 68,
+          width: 82,
+          align: 'right',
           formatter: (row: any) => {
             const elapsed = Math.round(row.elapsed || 0)
             const color =
@@ -340,7 +354,7 @@
                   : 'var(--el-color-success)'
             return h(
               'span',
-              { class: 'art-mono text-xs font-medium', style: { color } },
+              { class: 'art-mono text-xs font-medium whitespace-nowrap', style: { color } },
               `${elapsed}ms`
             )
           }
@@ -348,7 +362,7 @@
         {
           prop: 'message',
           label: '消息',
-          minWidth: 155,
+          minWidth: 260,
           showOverflowTooltip: true,
           formatter: (row: any) => row.message || '-'
         },

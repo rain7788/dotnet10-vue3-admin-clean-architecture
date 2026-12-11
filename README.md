@@ -27,7 +27,7 @@
 >
 > 演示环境已开启 **Demo 模式**，所有修改操作（新增、编辑、删除、修改密码等）会被拦截，不会实际写入数据库。
 >
-> 🎨 **前端架构说明**：管理端基于 [art-design-pro](https://www.artd.pro/) 深度重构为 **Obsidian Precision** 全幅无框发丝线工作台（跟随系统深浅色、真实遥测总览指挥舱、按需筛选芯片、权限右侧抽屉及发版无感热更新）。底层模板能力可参考 [art-design-pro 文档](https://www.artd.pro/)。
+> 🎨 **前端架构说明**：管理端基于 Vue 3 + TypeScript + Element Plus + TailwindCSS 4 打造 **松林青石（Nordic Emerald Slate）** 全幅无框发丝线工作台，内置真实遥测总览指挥舱、Code-First 三层静态分组导航、按需筛选芯片、权限右侧抽屉及发版无感热更新。
 
 ### Demo 模式
 
@@ -352,9 +352,9 @@ public async Task ProcessData(CancellationToken cancel)
 
 ## 🎨 前端
 
-前端使用 **Art Admin v3.0.1**，一个基于 Vue 3 的现代化后台管理模板（源网站：**ARTD.pro**）。
+管理端位于 `web-admin/`，采用 **Vue 3 + TypeScript + Vite 7 + Element Plus + TailwindCSS 4 + Pinia** 构建，已剔除所有静态演示页与重型无用依赖，聚焦真实后台业务与分布式基础设施实验室。
 
-📚 文档地址: [https://www.artd.pro/docs](https://www.artd.pro/docs)
+📚 前端文档：[https://www.aftbay.com/zh/frontend/introduction](https://www.aftbay.com/zh/frontend/introduction)
 
 ## 🤔 为什么不用微服务？
 

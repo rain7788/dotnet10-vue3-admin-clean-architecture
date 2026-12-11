@@ -23,8 +23,8 @@ export const headerBarConfig: HeaderBarFeatureConfig = {
     description: '页面刷新按钮'
   },
   fastEnter: {
-    enabled: true,
-    description: '快速入口功能，提供常用应用和链接的快速访问'
+    enabled: false,
+    description: '快速入口功能（已精简）'
   },
   breadcrumb: {
     enabled: true,

@@ -6,150 +6,59 @@ export const systemRoutes: AppRouteRecord = {
   component: '/index/index',
   meta: {
     title: 'menus.system.title',
-    icon: 'ri:user-3-line',
-    roles: ['R_SUPER', 'R_ADMIN']
+    icon: 'ri:settings-3-line'
   },
   children: [
     {
-      path: 'user',
-      name: 'User',
-      component: '/system/user',
-      meta: {
-        title: 'menus.system.user',
-        keepAlive: true,
-        roles: ['R_SUPER', 'R_ADMIN']
-      }
-    },
-    {
-      path: 'role',
-      name: 'Role',
-      component: '/system/role',
-      meta: {
-        title: 'menus.system.role',
-        keepAlive: true,
-        roles: ['R_SUPER']
-      }
-    },
-    {
-      path: 'user-center',
-      name: 'UserCenter',
-      component: '/system/user-center',
-      meta: {
-        title: 'menus.system.userCenter',
-        isHide: true,
-        keepAlive: true,
-        isHideTab: true
-      }
-    },
-    {
-      path: 'menu',
-      name: 'Menus',
-      component: '/system/menu',
-      meta: {
-        title: 'menus.system.menu',
-        keepAlive: true,
-        roles: ['R_SUPER'],
-        authList: [
-          { title: '新增', authMark: 'add' },
-          { title: '编辑', authMark: 'edit' },
-          { title: '删除', authMark: 'delete' }
-        ]
-      }
-    },
-    {
-      path: 'log',
-      name: 'SystemLog',
-      component: '/system/log',
-      meta: {
-        title: 'menus.system.log',
-        keepAlive: true,
-        roles: ['R_SUPER', 'R_ADMIN']
-      }
-    },
-    {
-      path: 'nested',
-      name: 'Nested',
+      path: '/system/access',
+      name: 'SystemAccess',
       component: '',
       meta: {
-        title: 'menus.system.nested',
-        icon: 'ri:menu-unfold-3-line',
-        keepAlive: true
+        title: '组织与权限',
+        icon: 'ri:shield-user-line'
       },
       children: [
         {
-          path: 'menu1',
-          name: 'NestedMenu1',
-          component: '/system/nested/menu1',
+          path: '/system/user',
+          name: 'User',
+          component: '/system/user',
           meta: {
-            title: 'menus.system.menu1',
-            icon: 'ri:align-justify',
+            title: 'menus.system.user',
+            icon: 'ri:user-line',
             keepAlive: true
           }
         },
         {
-          path: 'menu2',
-          name: 'NestedMenu2',
-          component: '',
+          path: '/system/role',
+          name: 'Role',
+          component: '/system/role',
           meta: {
-            title: 'menus.system.menu2',
-            icon: 'ri:align-justify',
+            title: 'menus.system.role',
+            icon: 'ri:shield-keyhole-line',
             keepAlive: true
-          },
-          children: [
-            {
-              path: 'menu2-1',
-              name: 'NestedMenu2-1',
-              component: '/system/nested/menu2',
-              meta: {
-                title: 'menus.system.menu21',
-                icon: 'ri:align-justify',
-                keepAlive: true
-              }
-            }
-          ]
-        },
-        {
-          path: 'menu3',
-          name: 'NestedMenu3',
-          component: '',
-          meta: {
-            title: 'menus.system.menu3',
-            icon: 'ri:align-justify',
-            keepAlive: true
-          },
-          children: [
-            {
-              path: 'menu3-1',
-              name: 'NestedMenu3-1',
-              component: '/system/nested/menu3',
-              meta: {
-                title: 'menus.system.menu31',
-                keepAlive: true
-              }
-            },
-            {
-              path: 'menu3-2',
-              name: 'NestedMenu3-2',
-              component: '',
-              meta: {
-                title: 'menus.system.menu32',
-                keepAlive: true
-              },
-              children: [
-                {
-                  path: 'menu3-2-1',
-                  name: 'NestedMenu3-2-1',
-                  component: '/system/nested/menu3/menu3-2',
-                  meta: {
-                    title: 'menus.system.menu321',
-                    keepAlive: true
-                  }
-                }
-              ]
-            }
-          ]
+          }
         }
       ]
+    },
+    {
+      path: '/system/menu',
+      name: 'Menus',
+      component: '/system/menu',
+      meta: {
+        title: '菜单编排',
+        icon: 'ri:menu-line',
+        keepAlive: true
+      }
+    },
+    {
+      path: '/system/log',
+      name: 'SystemLog',
+      component: '/system/log',
+      meta: {
+        title: 'menus.system.log',
+        icon: 'ri:history-line',
+        keepAlive: true
+      }
     }
   ]
 }

@@ -301,7 +301,7 @@ export const homeContent: Record<LocaleKey, HomeLocaleContent> = {
       titlePrefix: '为 AI 协作而生的',
       titleHighlight: '全栈后台框架',
       subtitle:
-        '基于 .NET 10 Minimal API、EF Core 9 与 Vue 3（深度定制自 art-design-pro）。四层清洁架构、约定优于配置、开箱即用的 Redis 分布式基础设施，让团队与 AI 助手都能写出一致、可维护的生产级代码。',
+        '基于 .NET 10 Minimal API、EF Core 9 与 Vue 3 构建。四层清洁架构、约定优于配置、开箱即用的 Redis 分布式基础设施与松林青石全幅工作台，让团队与 AI 助手都能写出一致、可维护的生产级代码。',
       primaryCta: { text: '快速开始', link: '/zh/guide/quick-start' },
       secondaryCta: { text: '在线演示', link: 'https://admin.aftbay.com' },
       githubCta: { text: 'GitHub', link: 'https://github.com/rain7788/dotnet10-vue3-admin-clean-architecture' },
@@ -331,10 +331,10 @@ export const homeContent: Record<LocaleKey, HomeLocaleContent> = {
         link: '/zh/guide/design-philosophy',
       },
       uiCard: {
-        tag: 'OBSIDIAN PRECISION',
-        title: '精密极客工作台体验',
+        tag: 'NORDIC EMERALD SLATE',
+        title: '松林青石全幅工作台',
         details:
-          '深度重构的全幅无框发丝线中后台界面，融合 Vue 3、Element Plus 与 TailwindCSS 4。具备真实遥测总览指挥舱、按需筛选芯片、右侧权限抽屉与发版无感更新能力。',
+          '轻量化自研全幅无框发丝线中后台界面，基于 Vue 3、Element Plus 与 TailwindCSS 4 构建。内置真实遥测总览指挥舱、Code-First 菜单编排、按需筛选芯片与发版无感更新能力。',
         demoLabel: '在线体验（Demo 只读保护）',
         demoAccount: 'admin / 123456',
         linkText: '打开管理后台',
@@ -562,7 +562,7 @@ export const homeContent: Record<LocaleKey, HomeLocaleContent> = {
       titlePrefix: 'The AI-Native',
       titleHighlight: 'Full-Stack Admin Framework',
       subtitle:
-        'Built with .NET 10 Minimal API, EF Core 9, and Vue 3 (customized from art-design-pro). Clean 4-layer architecture, convention over configuration, and Redis-powered infrastructure designed for both senior engineers and AI coding agents.',
+        'Built with .NET 10 Minimal API, EF Core 9, and Vue 3. Clean 4-layer architecture, convention over configuration, Redis-powered infrastructure, and a lightweight full-bleed admin workspace designed for both senior engineers and AI coding agents.',
       primaryCta: { text: 'Get Started', link: '/en/guide/quick-start' },
       secondaryCta: { text: 'Live Demo', link: 'https://admin.aftbay.com' },
       githubCta: { text: 'GitHub', link: 'https://github.com/rain7788/dotnet10-vue3-admin-clean-architecture' },
@@ -592,10 +592,10 @@ export const homeContent: Record<LocaleKey, HomeLocaleContent> = {
         link: '/en/guide/design-philosophy',
       },
       uiCard: {
-        tag: 'OBSIDIAN PRECISION',
-        title: 'Precision Developer Workspace',
+        tag: 'NORDIC EMERALD SLATE',
+        title: 'Full-Bleed Admin Workspace',
         details:
-          'Full-bleed hairline admin UI built with Vue 3, Element Plus, and TailwindCSS 4. Features a live engineering cockpit, on-demand filter chips, flush right drawers, and seamless release updates.',
+          'Lightweight full-bleed hairline admin UI built with Vue 3, Element Plus, and TailwindCSS 4. Features a live engineering cockpit, Code-First menu orchestration, on-demand filter chips, and seamless release updates.',
         demoLabel: 'Live Sandbox (Read-Only Demo Mode)',
         demoAccount: 'admin / 123456',
         linkText: 'Launch Live Demo',

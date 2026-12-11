@@ -32,7 +32,6 @@
 import { MenuThemeEnum, MenuTypeEnum, SystemThemeEnum } from '@/enums/appEnum'
 import { SystemConfig } from '@/types/config'
 import { configImages } from './assets/images'
-import fastEnterConfig from './modules/fastEnter'
 import { headerBarConfig } from './modules/headerBar'
 
 const appConfig: SystemConfig = {
@@ -126,8 +125,6 @@ const appConfig: SystemConfig = {
     '#D4A76A',
     '#F59E0B'
   ] as const,
-  // 快速入口配置
-  fastEnter: fastEnterConfig,
   // 顶部栏功能配置
   headerBar: headerBarConfig
 }

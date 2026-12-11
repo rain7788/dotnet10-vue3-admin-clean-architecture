@@ -195,8 +195,9 @@
           prop: 'code',
           label: '角色编码',
           minWidth: 150,
+          showOverflowTooltip: true,
           formatter: (row: Api.SystemManage.RoleListItem) =>
-            h('span', { class: 'art-mono text-xs text-g-700' }, row.code)
+            h('span', { class: 'art-mono text-xs text-g-700 whitespace-nowrap' }, row.code)
         },
         {
           prop: 'description',
@@ -219,7 +220,11 @@
           width: 170,
           sortable: true,
           formatter: (row: Api.SystemManage.RoleListItem) =>
-            h('span', { class: 'art-mono text-xs text-g-600' }, formatDateTime(row.createdTime))
+            h(
+              'span',
+              { class: 'art-mono text-xs text-g-600 whitespace-nowrap' },
+              formatDateTime(row.createdTime)
+            )
         },
         {
           prop: 'operation',

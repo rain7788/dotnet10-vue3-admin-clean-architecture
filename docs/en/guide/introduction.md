@@ -1,6 +1,6 @@
 # Introduction
 
-Art Admin is an **AI-friendly full-stack admin framework** built on **.NET 10 Minimal API** + **Vue 3 (customized from art-design-pro)**. It features a clean architecture design with complete permission management, user authentication, and multi-client API routing.
+Art Admin is an **AI-friendly full-stack admin framework** built on **.NET 10 Minimal API** + **Vue 3**. It features a clean architecture design with complete permission management, user authentication, and multi-client API routing.
 
 ## Why Art Admin?
 
@@ -29,11 +29,9 @@ Traditional admin frameworks have redundant code, inconsistent styles, and many 
 | Logging | Serilog daily-partitioned MySQL sink |
 | Snowflake ID | Yitter + Redis auto WorkerId allocation |
 
-### Custom Modern Frontend
+### Lightweight Modern Frontend
 
-The frontend is deeply rebuilt from [art-design-pro](https://www.artd.pro/docs/zh/guide/introduce.html) with Vue 3 + Element Plus + TailwindCSS 4 into the **Obsidian Precision full-bleed hairline workspace** (auto light/dark), featuring a live telemetry cockpit, on-demand filter chips, dynamic permission routing, and seamless release update detection.
-
-> For underlying template conventions (layouts, i18n, base theme plumbing), see the [art-design-pro docs](https://www.artd.pro/docs/zh/)
+The frontend is built with Vue 3 + TypeScript + Element Plus + TailwindCSS 4 as a **Nordic Emerald Slate full-bleed hairline workspace** (auto light/dark) with zero template bloat — featuring a live backend telemetry cockpit, Code-First 3-level grouped sidebar, on-demand filter chips, flush right drawers, and seamless release update detection.
 
 ### Multi-Client API Support
 

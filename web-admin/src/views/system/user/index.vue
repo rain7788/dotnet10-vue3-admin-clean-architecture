@@ -92,18 +92,15 @@
         </span>
         <span v-if="searchForm.realName" class="obs-filter-chip">
           姓名: {{ searchForm.realName }}
-          <button type="button" class="obs-filter-chip-close" @click="clearRealNameFilter">×</button>
+          <button type="button" class="obs-filter-chip-close" @click="clearRealNameFilter"
+            >×</button
+          >
         </span>
       </div>
 
       <div class="obs-filter-right">
         <span class="art-mono text-xs text-g-500">共 {{ pagination.total || 0 }} 条</span>
-        <button
-          type="button"
-          class="obs-icon-refresh"
-          title="刷新列表"
-          @click="refreshData"
-        >
+        <button type="button" class="obs-icon-refresh" title="刷新列表" @click="refreshData">
           <ArtSvgIcon icon="ri:refresh-line" :class="loading ? 'animate-spin' : ''" />
         </button>
       </div>
@@ -202,8 +199,16 @@
                 initial
               ),
               h('div', { class: 'min-w-0' }, [
-                h('div', { class: 'font-medium text-g-900 leading-tight truncate' }, row.realName || row.username),
-                h('div', { class: 'art-mono text-[11.5px] text-g-500 leading-tight mt-0.5' }, `@${row.username}`)
+                h(
+                  'div',
+                  { class: 'font-medium text-g-900 leading-tight truncate' },
+                  row.realName || row.username
+                ),
+                h(
+                  'div',
+                  { class: 'art-mono text-[11.5px] text-g-500 leading-tight mt-0.5' },
+                  `@${row.username}`
+                )
               ])
             ])
           }
@@ -249,7 +254,11 @@
           label: '最后登录',
           minWidth: 155,
           formatter: (row: Api.SystemManage.UserListItem) =>
-            h('span', { class: 'art-mono text-xs text-g-600' }, formatDateTime(row.lastLoginTime))
+            h(
+              'span',
+              { class: 'art-mono text-xs text-g-600 whitespace-nowrap' },
+              formatDateTime(row.lastLoginTime)
+            )
         },
         {
           prop: 'createdTime',
@@ -257,7 +266,11 @@
           minWidth: 155,
           sortable: true,
           formatter: (row: Api.SystemManage.UserListItem) =>
-            h('span', { class: 'art-mono text-xs text-g-600' }, formatDateTime(row.createdTime))
+            h(
+              'span',
+              { class: 'art-mono text-xs text-g-600 whitespace-nowrap' },
+              formatDateTime(row.createdTime)
+            )
         },
         {
           prop: 'operation',
