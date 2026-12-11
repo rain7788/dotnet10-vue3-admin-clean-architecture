@@ -1,18 +1,16 @@
 using Art.Core.Services.Admin.System;
 using Art.Domain.Entities;
 using Art.Domain.Enums;
-using Art.Domain.Exceptions;
 using Art.Infra.Framework;
 using Art.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Diagnostics;
 using Xunit;
 using static Art.Tests.Integration.IntegrationEnvironment;
 
 namespace Art.Tests.Integration;
 
 /// <summary>
-/// 权限查询在 MySQL（Pomelo 翻译）下的行为
+/// 权限查询与内置菜单同步在 MySQL（Pomelo 翻译）下的行为
 /// </summary>
 [Trait("Category", "Integration")]
 public class MySqlPermissionTests
@@ -44,79 +42,21 @@ public class MySqlPermissionTests
     }
 
     [IntegrationFact(IntegrationDependency.MySql)]
-    public async Task MenuCode_CannotReuseButtonCode()
+    public async Task BuiltinMenuSync_IsIdempotentOnMySql()
     {
-        var suffix = Guid.NewGuid().ToString("N")[..8];
-        await using var context = CreateMySqlContext();
-        var menu = new SysMenu { Name = "page", Code = $"page-{suffix}", Status = ActiveStatus.正常 };
-        context.Add(menu);
-        var button = new SysPermission { MenuId = menu.Id, Name = "button", Code = $"it:{suffix}:delete", Status = ActiveStatus.正常 };
-        context.Add(button);
-        await context.SaveChangesAsync();
-        var admin = new RequestContext { Id = 1, IsSuper = true };
-        var service = new SysMenuService(context, admin, new PermissionChecker(context, admin));
+        await using (var first = CreateMySqlContext())
+            await new BuiltinMenuSyncService(first).SyncAsync();
 
-        var ex = await Assert.ThrowsAsync<BadRequestException>(() =>
-            service.UpdateMenuAsync(new UpdateMenuRequest { Name = "伪装菜单", Code = button.Code }));
+        await using var second = CreateMySqlContext();
+        var secondResult = await new BuiltinMenuSyncService(second).SyncAsync();
 
-        Assert.Equal("编码已被按钮权限使用", ex.Message);
-    }
-
-    [IntegrationFact(IntegrationDependency.MySql)]
-    public async Task ConcurrentMenuAndButtonWithSameCode_OnlyOneIsSaved()
-    {
-        var suffix = Guid.NewGuid().ToString("N")[..8];
-        var code = $"it:{suffix}:race";
-        var page = new SysMenu { Name = "page", Code = $"page-{suffix}", Status = ActiveStatus.正常 };
-        await using (var setup = CreateMySqlContext())
-        {
-            setup.Add(page);
-            await setup.SaveChangesAsync();
-        }
-
-        // 两个请求都完成编码检查后再同时写入：检查与写入之间不能被对方插入同一编码
-        var menuChecked = new TaskCompletionSource();
-        var buttonChecked = new TaskCompletionSource();
-        var createMenu = RunAsService(
-            new OnceBeforeWrite(() => Rendezvous(menuChecked, buttonChecked)),
-            service => service.UpdateMenuAsync(new UpdateMenuRequest { Name = "menu", Code = code }));
-        var createButton = RunAsService(
-            new OnceBeforeWrite(() => Rendezvous(buttonChecked, menuChecked)),
-            service => service.UpdatePermissionAsync(new UpdatePermissionRequest { MenuId = page.Id, Name = "button", Code = code }));
-
-        var outcomes = await Task.WhenAll(Capture(createMenu), Capture(createButton));
-
-        Assert.Single(outcomes, x => x == null);
-        var rejected = Assert.Single(outcomes, x => x != null);
-        Assert.True(rejected is BadRequestException, rejected!.ToString());
-        await using var verify = CreateMySqlContext();
-        Assert.Equal(1,
-            await verify.SysMenu.CountAsync(x => x.Code == code) + await verify.SysPermission.CountAsync(x => x.Code == code));
-    }
-
-    private static async Task RunAsService(IInterceptor hook, Func<SysMenuService, Task> action)
-    {
-        await using var context = CreateMySqlContext(hook);
-        var admin = new RequestContext { Id = 1, IsSuper = true };
-        await action(new SysMenuService(context, admin, new PermissionChecker(context, admin)));
-    }
-
-    private static async Task Rendezvous(TaskCompletionSource arrived, TaskCompletionSource other)
-    {
-        arrived.TrySetResult();
-        await other.Task.WaitAsync(TimeSpan.FromSeconds(10));
-    }
-
-    private static async Task<Exception?> Capture(Task task)
-    {
-        try
-        {
-            await task;
-            return null;
-        }
-        catch (Exception ex)
-        {
-            return ex;
-        }
+        Assert.Equal(0, secondResult.InsertedMenus);
+        Assert.Equal(0, secondResult.UpdatedMenus);
+        Assert.Equal(0, secondResult.PrunedMenus);
+        Assert.Equal(0, secondResult.InsertedPermissions);
+        Assert.Equal(0, secondResult.UpdatedPermissions);
+        Assert.Equal(0, secondResult.PrunedPermissions);
+        Assert.Equal(BuiltinMenuManifest.Menus.Count, await second.SysMenu.CountAsync());
+        Assert.Equal(BuiltinMenuManifest.Permissions.Count, await second.SysPermission.CountAsync());
     }
 }

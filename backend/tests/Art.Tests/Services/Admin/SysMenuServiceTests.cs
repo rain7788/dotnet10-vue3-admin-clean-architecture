@@ -2,7 +2,6 @@ using Art.Core.Services.Admin.System;
 using Art.Domain.Constants;
 using Art.Domain.Enums;
 using Art.Domain.Exceptions;
-using Art.Infra.Framework;
 using Art.Tests.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Xunit;
@@ -32,6 +31,19 @@ public class SysMenuServiceTests
         var root = Assert.Single(menus);
         Assert.Equal("system", root.Name);
         Assert.Equal(["user"], root.Children!.Select(x => x.Name));
+    }
+
+    [Fact]
+    public async Task UpdateMenu_RejectsCreatingMenuWithoutId()
+    {
+        using var db = new TestDatabase();
+        var admin = db.AddUser("admin", isSuper: true);
+        using var scope = new AdminScope(db, admin);
+
+        var ex = await Assert.ThrowsAsync<BadRequestException>(() =>
+            scope.Menus.UpdateMenuAsync(new UpdateMenuRequest { Name = "非法新增菜单" }));
+
+        Assert.Equal("内置菜单由代码声明，仅支持编辑已有菜单的展示与排序", ex.Message);
     }
 
     [Fact]
@@ -70,16 +82,17 @@ public class SysMenuServiceTests
     {
         using var db = new TestDatabase();
         var admin = db.AddUser("admin", isSuper: true);
+        var menu = db.AddMenu("user");
         using var scope = new AdminScope(db, admin);
 
         var ex = await Assert.ThrowsAsync<BadRequestException>(() =>
-            scope.Menus.UpdateMenuAsync(new UpdateMenuRequest { Name = "新菜单", Code = "new-menu", ParentId = 123456 }));
+            scope.Menus.UpdateMenuAsync(new UpdateMenuRequest { Id = menu.Id, ParentId = 123456 }));
 
         Assert.Equal("上级菜单不存在", ex.Message);
     }
 
     [Fact]
-    public async Task UpdateMenu_CanMoveUnderSibling()
+    public async Task UpdateMenu_CanMoveUnderSibling_AndPromoteToRoot()
     {
         using var db = new TestDatabase();
         var admin = db.AddUser("admin", isSuper: true);
@@ -88,105 +101,59 @@ public class SysMenuServiceTests
         var role = db.AddMenu("role", system.Id);
         using var scope = new AdminScope(db, admin);
 
-        await scope.Menus.UpdateMenuAsync(new UpdateMenuRequest { Id = role.Id, ParentId = user.Id });
+        await scope.Menus.UpdateMenuAsync(new UpdateMenuRequest { Id = role.Id, ParentId = user.Id, UpdateParent = true });
 
-        await using var context = db.CreateDbContext();
-        Assert.Equal(user.Id, (await context.SysMenu.SingleAsync(x => x.Id == role.Id)).ParentId);
-    }
-
-    [Fact]
-    public async Task UpdatePermission_MenuMustExist()
-    {
-        using var db = new TestDatabase();
-        var admin = db.AddUser("admin", isSuper: true);
-        using var scope = new AdminScope(db, admin);
-
-        var ex = await Assert.ThrowsAsync<BadRequestException>(() =>
-            scope.Menus.UpdatePermissionAsync(new UpdatePermissionRequest { MenuId = 123456, Name = "新增", Code = "system:x:add" }));
-
-        Assert.Equal("所属菜单不存在", ex.Message);
-    }
-
-    [Fact]
-    public async Task UpdateMenu_NonSuperCannotRenameCodeToGainButtonPermission()
-    {
-        using var db = new TestDatabase();
-        var userMenu = db.AddMenu(PermissionCodes.UserPage);
-        db.AddPermission(userMenu.Id, PermissionCodes.UserDelete);
-        var actor = db.AddUserWithGrants("operator", PermissionCodes.MenuEdit, "dashboard");
         await using (var context = db.CreateDbContext())
-        {
-            var dashboard = await context.SysMenu.SingleAsync(x => x.Code == "dashboard");
-            using var scope = new AdminScope(db, actor);
+            Assert.Equal(user.Id, (await context.SysMenu.SingleAsync(x => x.Id == role.Id)).ParentId);
 
-            await Assert.ThrowsAsync<ForbiddenException>(() =>
-                scope.Menus.UpdateMenuAsync(new UpdateMenuRequest { Id = dashboard.Id, Code = PermissionCodes.UserDelete }));
-        }
+        await scope.Menus.UpdateMenuAsync(new UpdateMenuRequest { Id = role.Id, ParentId = null, UpdateParent = true });
 
-        using var verify = new AdminScope(db, actor);
-        Assert.False(await verify.Permission.HasAnyAsync([PermissionCodes.UserDelete]));
-        await using var check = db.CreateDbContext();
-        Assert.True(await check.SysMenu.AnyAsync(x => x.Code == "dashboard"));
+        await using (var context = db.CreateDbContext())
+            Assert.Null((await context.SysMenu.SingleAsync(x => x.Id == role.Id)).ParentId);
     }
 
     [Fact]
-    public async Task UpdatePermission_NonSuperCannotRenameCodeToGainPagePermission()
-    {
-        using var db = new TestDatabase();
-        db.AddMenu(PermissionCodes.UserPage);
-        var actor = db.AddUserWithGrants("operator", PermissionCodes.MenuEdit, "system:report:export");
-        await using var context = db.CreateDbContext();
-        var export = await context.SysPermission.SingleAsync(x => x.Code == "system:report:export");
-        using var scope = new AdminScope(db, actor);
-
-        await Assert.ThrowsAsync<ForbiddenException>(() =>
-            scope.Menus.UpdatePermissionAsync(new UpdatePermissionRequest { Id = export.Id, Code = PermissionCodes.UserPage }));
-
-        Assert.False(await scope.Permission.AllowsAsync(PermissionMeta.Menu(PermissionCodes.UserPage)));
-    }
-
-    [Fact]
-    public async Task UpdateMenu_NonSuperCanEditOtherFieldsWithUnchangedCode()
+    public async Task UpdateMenu_NonSuperWithMenuEditCanUpdateDisplayAndSortOnly()
     {
         using var db = new TestDatabase();
         var actor = db.AddUserWithGrants("operator", PermissionCodes.MenuEdit, "dashboard");
         await using var context = db.CreateDbContext();
         var dashboard = await context.SysMenu.SingleAsync(x => x.Code == "dashboard");
-        using var scope = new AdminScope(db, actor);
+        dashboard.Path = "/dashboard";
+        dashboard.Component = "/index/index";
+        await context.SaveChangesAsync();
 
-        await scope.Menus.UpdateMenuAsync(new UpdateMenuRequest { Id = dashboard.Id, Code = "dashboard", Name = "工作台" });
+        using var scope = new AdminScope(db, actor);
+        await scope.Menus.UpdateMenuAsync(new UpdateMenuRequest
+        {
+            Id = dashboard.Id,
+            Name = "工作台总览",
+            Icon = "ri:compass-line",
+            Sort = 9,
+            IsVisible = false
+        });
 
         await using var check = db.CreateDbContext();
-        Assert.Equal("工作台", (await check.SysMenu.SingleAsync(x => x.Id == dashboard.Id)).Name);
+        var updated = await check.SysMenu.SingleAsync(x => x.Id == dashboard.Id);
+        Assert.Equal("工作台总览", updated.Name);
+        Assert.Equal("ri:compass-line", updated.Icon);
+        Assert.Equal(9, updated.Sort);
+        Assert.False(updated.IsVisible);
+        Assert.Equal("dashboard", updated.Code);
+        Assert.Equal("/dashboard", updated.Path);
+        Assert.Equal("/index/index", updated.Component);
     }
 
     [Fact]
-    public async Task UpdateMenu_CodeMustNotCollideWithButtonCode()
+    public async Task UpdateMenu_WithoutMenuEditPermissionIsForbidden()
     {
         using var db = new TestDatabase();
-        var admin = db.AddUser("admin", isSuper: true);
-        var userMenu = db.AddMenu(PermissionCodes.UserPage);
-        db.AddPermission(userMenu.Id, PermissionCodes.UserDelete);
-        using var scope = new AdminScope(db, admin);
+        var actor = db.AddUserWithGrants("viewer", PermissionCodes.MenuPage);
+        await using var context = db.CreateDbContext();
+        var menu = await context.SysMenu.SingleAsync(x => x.Code == PermissionCodes.MenuPage);
+        using var scope = new AdminScope(db, actor);
 
-        var ex = await Assert.ThrowsAsync<BadRequestException>(() =>
-            scope.Menus.UpdateMenuAsync(new UpdateMenuRequest { Name = "伪装菜单", Code = PermissionCodes.UserDelete }));
-
-        Assert.Equal("编码已被按钮权限使用", ex.Message);
-    }
-
-    [Fact]
-    public async Task UpdatePermission_CodeMustNotCollideWithMenuCode()
-    {
-        using var db = new TestDatabase();
-        var admin = db.AddUser("admin", isSuper: true);
-        var userMenu = db.AddMenu(PermissionCodes.UserPage);
-        var button = db.AddPermission(userMenu.Id, PermissionCodes.UserDelete);
-        using var scope = new AdminScope(db, admin);
-
-        var ex = await Assert.ThrowsAsync<BadRequestException>(() =>
-            scope.Menus.UpdatePermissionAsync(new UpdatePermissionRequest { Id = button.Id, Code = PermissionCodes.UserPage }));
-
-        Assert.Equal("编码已被菜单使用", ex.Message);
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            scope.Menus.UpdateMenuAsync(new UpdateMenuRequest { Id = menu.Id, Name = "越权修改" }));
     }
 }

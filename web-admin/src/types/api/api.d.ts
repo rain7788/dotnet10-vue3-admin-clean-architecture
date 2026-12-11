@@ -229,17 +229,11 @@ declare namespace Api {
       icon?: string
       sort: number
       isVisible: boolean
-      isExternal: boolean
-      isIframe: boolean
-      isFullPage: boolean
       keepAlive: boolean
-      link?: string
-      roles?: string
       showBadge: boolean
       showTextBadge?: string
       fixedTab: boolean
       isHideTab: boolean
-      activePath?: string
       status: ActiveStatus
       createdTime: string
       updatedTime?: string
@@ -247,40 +241,20 @@ declare namespace Api {
       children: MenuTreeItem[]
     }
 
-    /** 新增/更新菜单（不传 id 为新增；上级菜单不能是自身或子菜单） */
+    /** 更新菜单编排配置（路由、组件与权限编码由代码声明并自动同步） */
     interface UpdateMenuParams {
-      id?: string
-      parentId?: string
+      id: string
+      parentId?: string | null
+      updateParent?: boolean
       name?: string
-      code?: string
-      path?: string
-      component?: string
       icon?: string
       sort?: number
       isVisible?: boolean
-      isExternal?: boolean
-      isIframe?: boolean
-      isFullPage?: boolean
       keepAlive?: boolean
-      link?: string
-      roles?: string
       showBadge?: boolean
       showTextBadge?: string
       fixedTab?: boolean
       isHideTab?: boolean
-      activePath?: string
-      status?: ActiveStatus
-    }
-
-    /** 新增/更新按钮权限（不传 id 为新增） */
-    interface UpdatePermissionParams {
-      id?: string
-      menuId?: string
-      name?: string
-      code?: string
-      sort?: number
-      description?: string
-      status?: ActiveStatus
     }
   }
 }

@@ -232,7 +232,7 @@
     border-radius: 4px;
   }
 
-  /* 扁平分组导航（Linear / Vercel 风格，无折叠箭头） */
+  /* 静态不可折叠分组小标题 + 可折叠多级子树（1px 竖向引导线） */
   .obs-nav-scroll {
     flex: 1;
     min-height: 0;
@@ -259,7 +259,22 @@
     gap: 2px;
   }
 
-  .obs-nav-item {
+  :deep(.obs-branch) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  :deep(.obs-nav-subtree) {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px 0 2px 10px;
+    margin-left: 15px;
+    border-left: 1px solid var(--art-card-border);
+  }
+
+  :deep(.obs-nav-item) {
     position: relative;
     display: flex;
     align-items: center;
@@ -280,6 +295,11 @@
       background-color 0.12s cubic-bezier(0.22, 1, 0.36, 1),
       color 0.12s cubic-bezier(0.22, 1, 0.36, 1);
 
+    &.is-nested {
+      height: 30px;
+      font-size: 12.5px;
+    }
+
     &:hover {
       color: var(--art-gray-900);
       background: var(--art-hover-color);
@@ -287,6 +307,10 @@
       .obs-nav-icon {
         color: var(--art-gray-800);
       }
+    }
+
+    &.has-active {
+      color: var(--art-gray-900);
     }
 
     &.is-active {
@@ -316,35 +340,63 @@
     }
   }
 
-  .obs-nav-item-left {
+  .obs-nav-item-left,
+  :deep(.obs-nav-item-left) {
     display: flex;
     gap: 9px;
     align-items: center;
     min-width: 0;
   }
 
-  .obs-nav-icon {
+  :deep(.obs-nav-icon) {
     flex-shrink: 0;
     font-size: 15px;
     color: var(--art-gray-500);
     transition: color 0.12s ease;
   }
 
-  .obs-nav-label {
+  .obs-nav-label,
+  :deep(.obs-nav-label) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
 
-  .obs-nav-badge {
+  :deep(.obs-branch-right) {
+    display: inline-flex;
     flex-shrink: 0;
-    padding: 1px 6px;
-    font-size: 10.5px;
-    color: var(--art-gray-500);
-    border-radius: 99px;
+    gap: 5px;
+    align-items: center;
   }
 
-  .obs-nav-dot {
+  .obs-chevron,
+  :deep(.obs-chevron) {
+    flex-shrink: 0;
+    font-size: 14px;
+    color: var(--art-gray-500);
+    transition:
+      transform 0.16s cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 0.14s ease,
+      color 0.14s ease;
+
+    &.is-open {
+      transform: rotate(90deg);
+    }
+  }
+
+  :deep(.obs-nav-badge) {
+    flex-shrink: 0;
+    padding: 1px 6px;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.45;
+    color: var(--theme-color);
+    background: var(--art-el-active-color);
+    border-radius: 4px;
+  }
+
+  :deep(.obs-nav-dot) {
+    flex-shrink: 0;
     width: 6px;
     height: 6px;
     background: var(--theme-color);

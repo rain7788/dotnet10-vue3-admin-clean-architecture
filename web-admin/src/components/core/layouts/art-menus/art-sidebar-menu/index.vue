@@ -99,32 +99,21 @@
         </button>
       </div>
 
-      <!-- 展开态：Linear / Vercel 风格扁平分组导航（零折叠箭头、一键直达） -->
+      <!-- 展开态：静态不可折叠分组小标题 + 可折叠多级子树（1px 竖向引导线） -->
       <ElScrollbar v-if="useFlatGroupedNav" class="obs-nav-scroll">
         <nav class="obs-nav-groups" aria-label="主导航">
           <div v-for="group in flatNavGroups" :key="group.key" class="obs-nav-group">
             <div v-if="group.label" class="obs-nav-group-label">{{ group.label }}</div>
+
             <div class="obs-nav-list">
-              <button
-                v-for="item in group.items"
-                :key="item.path || item.meta.title"
-                type="button"
-                class="obs-nav-item"
-                :class="{ 'is-active': isNavItemActive(item) }"
-                @click="handleFlatNavClick(item)"
-              >
-                <span class="obs-nav-item-left">
-                  <ArtSvgIcon
-                    :icon="item.meta.icon || 'ri:circle-line'"
-                    class="obs-nav-icon"
-                  />
-                  <span class="obs-nav-label">{{ formatMenuTitle(item.meta.title) }}</span>
-                </span>
-                <span v-if="item.meta.showTextBadge" class="obs-nav-badge art-mono">
-                  {{ item.meta.showTextBadge }}
-                </span>
-                <span v-else-if="item.meta.showBadge" class="obs-nav-dot" />
-              </button>
+              <ObsNavBranch
+                :items="group.items"
+                :level="1"
+                :active-path="routerPath"
+                :expanded-keys="expandedBranchKeys"
+                @toggle="toggleBranch"
+                @select="handleFlatNavClick"
+              />
             </div>
           </div>
         </nav>
@@ -187,6 +176,7 @@
   import { isIframe, handleMenuJump } from '@/utils/navigation'
   import { formatMenuTitle } from '@/utils/router'
   import SidebarSubmenu from './widget/SidebarSubmenu.vue'
+  import ObsNavBranch from './widget/ObsNavBranch.vue'
   import ArtUserMenu from '@/components/core/layouts/art-header-bar/widget/ArtUserMenu.vue'
   import { useCommon } from '@/hooks/core/useCommon'
   import { mittBus } from '@/utils/sys'
@@ -246,33 +236,35 @@
     )
   }
 
-  const collectVisibleLeaves = (items: AppRouteRecord[]): AppRouteRecord[] => {
-    const leaves: AppRouteRecord[] = []
+  // 递归清洗可见菜单树，完整保留 2 级 / 3 级 / 4 级嵌套目录结构
+  const buildVisibleTree = (items: AppRouteRecord[]): AppRouteRecord[] => {
+    const result: AppRouteRecord[] = []
     for (const item of items) {
       if (item.meta?.isHide) continue
       if (item.children && item.children.length > 0) {
-        const childLeaves = collectVisibleLeaves(item.children)
-        if (childLeaves.length > 0) {
-          leaves.push(...childLeaves)
+        const visibleChildren = buildVisibleTree(item.children)
+        if (visibleChildren.length > 0) {
+          result.push({ ...item, children: visibleChildren })
           continue
         }
       }
       if (isNavigableLeaf(item)) {
-        leaves.push(item)
+        result.push({ ...item, children: undefined })
       }
     }
-    return leaves
+    return result
   }
 
   const flatNavGroups = computed<FlatNavGroup[]>(() => {
     const groups: FlatNavGroup[] = []
     for (const top of menuList.value) {
       if (top.meta?.isHide) continue
+      const key = top.path || String(top.name || top.meta.title)
       if (top.children && top.children.length > 0) {
-        const items = collectVisibleLeaves(top.children)
+        const items = buildVisibleTree(top.children)
         if (items.length > 0) {
           groups.push({
-            key: top.path || top.meta.title,
+            key,
             label: formatMenuTitle(top.meta.title),
             items
           })
@@ -281,19 +273,51 @@
       }
       if (isNavigableLeaf(top)) {
         groups.push({
-          key: top.path || top.meta.title,
+          key,
           label: '',
-          items: [top]
+          items: [{ ...top, children: undefined }]
         })
       }
     }
     return groups
   })
 
-  const isNavItemActive = (item: AppRouteRecord): boolean => {
-    const target = item.path || ''
-    if (!target) return false
-    return routerPath.value === target
+  const expandedBranchKeys = ref<Set<string>>(new Set())
+
+  const findBranchAncestors = (items: AppRouteRecord[], targetPath: string): string[] | null => {
+    for (const item of items) {
+      const nodeKey = item.path || String(item.name || item.meta?.title || '')
+      if (item.children && item.children.length > 0) {
+        const found = findBranchAncestors(item.children, targetPath)
+        if (found) {
+          return [nodeKey, ...found]
+        }
+      } else if (item.path === targetPath) {
+        return []
+      }
+    }
+    return null
+  }
+
+  const syncExpandedBranches = () => {
+    const nextBranches = new Set(expandedBranchKeys.value)
+    for (const g of flatNavGroups.value) {
+      const ancestors = findBranchAncestors(g.items, routerPath.value)
+      if (ancestors) {
+        for (const key of ancestors) nextBranches.add(key)
+      }
+    }
+    expandedBranchKeys.value = nextBranches
+  }
+
+  const toggleBranch = (key: string) => {
+    const next = new Set(expandedBranchKeys.value)
+    if (next.has(key)) {
+      next.delete(key)
+    } else {
+      next.add(key)
+    }
+    expandedBranchKeys.value = next
   }
 
   const handleFlatNavClick = (item: AppRouteRecord): void => {
@@ -337,6 +361,14 @@
     const currentMenu = allMenus.find((menu) => menu.path === currentTopPath)
     return currentMenu?.children ?? []
   })
+
+  watch(
+    [() => flatNavGroups.value.map((g) => g.key).join('|'), routerPath],
+    () => {
+      syncExpandedBranches()
+    },
+    { immediate: true }
+  )
 
   // 双列菜单收起时的滚动条样式（留出顶部品牌区与 ⌘K 按钮空间）
   const scrollbarStyle = computed(() => {

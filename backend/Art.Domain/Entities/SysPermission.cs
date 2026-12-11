@@ -24,19 +24,13 @@ public class SysPermission : EntityBase
     /// <summary>
     /// 权限编码
     /// </summary>
-    [MaxLength(50)]
+    [MaxLength(100)]
     public string Code { get; set; } = default!;
 
     /// <summary>
     /// 排序
     /// </summary>
     public int Sort { get; set; } = 0;
-
-    /// <summary>
-    /// 权限描述
-    /// </summary>
-    [MaxLength(200)]
-    public string? Description { get; set; }
 
     /// <summary>
     /// 状态

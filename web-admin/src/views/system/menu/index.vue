@@ -1,10 +1,12 @@
-<!-- 菜单管理页面（Obsidian Precision · 全幅无框树形路由表） -->
+<!-- 菜单管理页面（Code-First 编排视图：路由与权限编码由代码声明同步，后台仅编排展示与位置） -->
 <template>
   <div class="menu-page obs-list-page">
     <header class="obs-list-head">
       <div>
         <h1 class="obs-list-title">菜单管理</h1>
-        <p class="obs-list-sub">后端驱动的动态菜单树与按钮权限标识管理（sys_menu / sys_permission）。</p>
+        <p class="obs-list-sub">
+          内置路由与按钮权限由后端代码声明并自动同步；此处负责编排名称、图标、分组位置、排序与可见性。
+        </p>
       </div>
       <div class="flex-c gap-2">
         <ElButton @click="toggleExpand">
@@ -13,10 +15,6 @@
             class="mr-1 text-sm"
           />
           {{ isExpanded ? '收起全部' : '展开全部' }}
-        </ElButton>
-        <ElButton type="primary" v-auth="'system:menu:add'" @click="handleAddMenu" v-ripple>
-          <ArtSvgIcon icon="ri:add-line" class="mr-1 text-base" />
-          添加菜单
         </ElButton>
       </div>
     </header>
@@ -53,57 +51,49 @@
       :data="filteredTableData"
       :stripe="false"
       :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
-      :default-expand-all="false"
+      :default-expand-all="true"
     />
 
-    <!-- 新增/编辑居中弹窗 -->
+    <!-- 菜单编排居中弹窗 -->
     <MenuDialog
       v-model:visible="dialogVisible"
-      :type="dialogType"
       :editData="editData"
-      :parentMenu="currentParentMenu"
-      :lockType="lockMenuType"
-      @success="getMenuList"
+      :menuTree="tableData"
+      @success="handleSaved"
     />
   </div>
 </template>
 
 <script setup lang="ts">
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
+  import ArtSvgIcon from '@/components/core/base/art-svg-icon/index.vue'
   import { useTableColumns } from '@/hooks/core/useTableColumns'
   import { useAuth } from '@/hooks/core/useAuth'
   import MenuDialog from './modules/menu-dialog.vue'
-  import { fetchGetMenuTree, fetchDeleteMenu, fetchDeletePermission } from '@/api/system-manage'
-  import { ElMessage, ElTag, ElMessageBox } from 'element-plus'
-  import { formatDateTime } from '@/utils/format'
+  import { fetchGetMenuTree } from '@/api/system-manage'
+  import { ElTag } from 'element-plus'
 
   defineOptions({ name: 'Menus' })
 
   const { hasAuth } = useAuth()
 
   const loading = ref(false)
-  const isExpanded = ref(false)
+  const isExpanded = ref(true)
   const tableRef = ref()
   const keyword = ref('')
 
   const dialogVisible = ref(false)
-  const dialogType = ref<'menu' | 'button'>('menu')
-  const editData = ref<any>(null)
-  const currentParentMenu = ref<any>(null)
-  const lockMenuType = ref(false)
-
-  const tableData = ref<any[]>([])
+  const editData = ref<Api.SystemManage.MenuTreeItem | null>(null)
+  const tableData = ref<Api.SystemManage.MenuTreeItem[]>([])
 
   onMounted(() => {
-    getMenuList()
+    void getMenuList()
   })
 
   const getMenuList = async (): Promise<void> => {
     loading.value = true
-
     try {
-      const list = await fetchGetMenuTree()
-      tableData.value = list
+      tableData.value = await fetchGetMenuTree()
     } catch (error) {
       console.error('获取菜单失败:', error)
     } finally {
@@ -112,74 +102,74 @@
   }
 
   const getMenuTypeTag = (row: any): 'primary' | 'success' | 'warning' | 'info' | 'danger' => {
-    if (row.isPermission) return 'danger'
-    if (row.children?.length) return 'info'
-    if (row.type === '内嵌') return 'success'
-    if (row.type === '外链') return 'warning'
+    if (row.isPermission) return 'warning'
+    if (row.children?.some((c: any) => !c.isPermission)) return 'info'
     return 'primary'
   }
 
   const getMenuTypeText = (row: any): string => {
-    if (row.isPermission) return '按钮'
-    if (row.children?.length) return '目录'
-    return row.type || '菜单'
+    if (row.isPermission) return '按钮权限'
+    if (row.children?.some((c: any) => !c.isPermission)) return '目录'
+    return '页面'
   }
 
   const { columns } = useTableColumns(() => [
     {
       prop: 'name',
       label: '菜单名称',
-      minWidth: 180,
-      formatter: (row: any) =>
-        h('span', { class: row.isPermission ? 'text-g-700' : 'font-medium text-g-900' }, row.name)
+      minWidth: 200,
+      formatter: (row: any) => {
+        if (row.isPermission) {
+          return h('span', { class: 'text-g-600 text-xs' }, row.name)
+        }
+        return h('span', { class: 'inline-flex items-center gap-2 font-medium text-g-900' }, [
+          row.icon ? h(ArtSvgIcon, { icon: row.icon, class: 'text-sm text-g-500 shrink-0' }) : null,
+          h('span', row.name)
+        ])
+      }
     },
     {
       prop: 'type',
       label: '类型',
-      width: 90,
-      formatter: (row: any) => {
-        return h(ElTag, { size: 'small', type: getMenuTypeTag(row) }, () => getMenuTypeText(row))
-      }
+      width: 96,
+      formatter: (row: any) =>
+        h(ElTag, { size: 'small', type: getMenuTypeTag(row) }, () => getMenuTypeText(row))
+    },
+    {
+      prop: 'sort',
+      label: '排序',
+      width: 72,
+      formatter: (row: any) =>
+        h('span', { class: 'art-mono text-xs text-g-600' }, row.isPermission ? '-' : String(row.sort ?? 0))
     },
     {
       prop: 'path',
       label: '路由地址',
       minWidth: 180,
+      showOverflowTooltip: true,
       formatter: (row: any) => {
-        if (row.isPermission) return ''
-        const routeText = row.link || row.path || ''
-        return routeText ? h('span', { class: 'art-mono text-xs text-g-700' }, routeText) : ''
+        if (row.isPermission) return h('span', { class: 'text-xs text-g-400' }, '-')
+        return h('span', { class: 'art-mono text-xs text-g-700' }, row.path || '-')
       }
     },
     {
-      prop: 'permissions',
-      label: '权限标识',
+      prop: 'code',
+      label: '权限编码',
       minWidth: 180,
-      formatter: (row: any) => {
-        if (row.isPermission) {
-          return h('span', { class: 'art-mono text-xs text-g-700' }, row.code || '')
-        }
-        if (!row.permissions?.length) return ''
-        return h('span', { class: 'art-mono text-xs text-g-500' }, `${row.permissions.length} 项权限`)
-      }
-    },
-    {
-      prop: 'updatedTime',
-      label: '更新时间',
-      width: 165,
+      showOverflowTooltip: true,
       formatter: (row: any) =>
         h(
           'span',
-          { class: 'art-mono text-xs text-g-600' },
-          formatDateTime(row.updatedTime || row.createdTime)
+          { class: row.isPermission ? 'art-mono text-xs text-theme' : 'art-mono text-xs text-g-600' },
+          row.code || '-'
         )
     },
     {
       prop: 'isVisible',
-      label: '可见性',
-      width: 88,
+      label: '侧栏可见',
+      width: 92,
       formatter: (row: any) => {
-        if (row.isPermission) return ''
+        if (row.isPermission) return h('span', { class: 'text-xs text-g-400' }, '-')
         return h(ElTag, { size: 'small', type: row.isVisible ? 'success' : 'info' }, () =>
           row.isVisible ? '显示' : '隐藏'
         )
@@ -188,57 +178,20 @@
     {
       prop: 'operation',
       label: '操作',
-      width: 140,
+      width: 100,
       align: 'right',
       formatter: (row: any) => {
-        const buttons = []
-
         if (row.isPermission) {
-          if (hasAuth('system:menu:edit')) {
-            buttons.push(
-              h(ArtButtonTable, {
-                type: 'edit',
-                onClick: () => handleEditAuth(row)
-              })
-            )
-          }
-          if (hasAuth('system:menu:delete')) {
-            buttons.push(
-              h(ArtButtonTable, {
-                type: 'delete',
-                onClick: () => handleDeleteAuth(row)
-              })
-            )
-          }
-          return h('div', { class: 'flex justify-end' }, buttons)
+          return h('span', { class: 'text-xs text-g-500' }, '代码托管')
         }
-
-        if (hasAuth('system:menu:add')) {
-          buttons.push(
-            h(ArtButtonTable, {
-              type: 'add',
-              onClick: () => handleAddAuth(row),
-              title: '新增子项或权限'
-            })
-          )
-        }
-        if (hasAuth('system:menu:edit')) {
-          buttons.push(
-            h(ArtButtonTable, {
-              type: 'edit',
-              onClick: () => handleEditMenu(row)
-            })
-          )
-        }
-        if (hasAuth('system:menu:delete')) {
-          buttons.push(
-            h(ArtButtonTable, {
-              type: 'delete',
-              onClick: () => handleDeleteMenu(row)
-            })
-          )
-        }
-        return h('div', { class: 'flex justify-end' }, buttons)
+        if (!hasAuth('system:menu:edit')) return null
+        return h('div', { class: 'flex justify-end' }, [
+          h(ArtButtonTable, {
+            type: 'edit',
+            title: '编排菜单',
+            onClick: () => handleEditMenu(row)
+          })
+        ])
       }
     }
   ])
@@ -267,9 +220,10 @@
 
       if (item.permissions?.length) {
         const permChildren = item.permissions.map((perm: any) => ({
-          id: perm.id,
+          id: `perm-${perm.id}`,
           name: perm.name,
           code: perm.code,
+          sort: perm.sort,
           isPermission: true,
           menuId: item.id
         }))
@@ -289,10 +243,15 @@
 
     const results: any[] = []
     for (const item of items) {
+      const permMatch = (item.permissions || []).some(
+        (p: any) =>
+          (p.name || '').toLowerCase().includes(q) || (p.code || '').toLowerCase().includes(q)
+      )
       const selfMatch =
         (item.name || '').toLowerCase().includes(q) ||
         (item.path || '').toLowerCase().includes(q) ||
-        (item.code || '').toLowerCase().includes(q)
+        (item.code || '').toLowerCase().includes(q) ||
+        permMatch
 
       if (item.children?.length) {
         const matchedChildren = searchMenu(item.children)
@@ -317,71 +276,13 @@
     return convertPermissionsToChildren(searchedData)
   })
 
-  const handleAddMenu = (): void => {
-    dialogType.value = 'menu'
-    editData.value = null
-    currentParentMenu.value = null
-    lockMenuType.value = true
-    dialogVisible.value = true
-  }
-
-  const handleAddAuth = (row: any): void => {
-    const isTopLevelMenu = !row.parentId
-    dialogType.value = isTopLevelMenu ? 'menu' : 'button'
-    editData.value = null
-    currentParentMenu.value = row
-    lockMenuType.value = false
-    dialogVisible.value = true
-  }
-
-  const handleEditMenu = (row: any): void => {
-    dialogType.value = 'menu'
+  const handleEditMenu = (row: Api.SystemManage.MenuTreeItem): void => {
     editData.value = row
-    currentParentMenu.value = null
-    lockMenuType.value = true
     dialogVisible.value = true
   }
 
-  const handleEditAuth = (row: any): void => {
-    dialogType.value = 'button'
-    editData.value = row
-    currentParentMenu.value = null
-    lockMenuType.value = false
-    dialogVisible.value = true
-  }
-
-  const handleDeleteMenu = async (row: any): Promise<void> => {
-    try {
-      await ElMessageBox.confirm('确定要删除该菜单吗？删除后无法恢复', '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      })
-      await fetchDeleteMenu(row.id)
-      ElMessage.success('删除成功')
-      getMenuList()
-    } catch (error) {
-      if (error !== 'cancel') {
-        console.error('删除失败:', error)
-      }
-    }
-  }
-
-  const handleDeleteAuth = async (row: any): Promise<void> => {
-    try {
-      await ElMessageBox.confirm('确定要删除该权限吗？删除后无法恢复', '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      })
-      await fetchDeletePermission(row.id)
-      ElMessage.success('删除成功')
-      getMenuList()
-    } catch (error) {
-      if (error !== 'cancel') {
-        console.error('删除失败:', error)
-      }
-    }
+  const handleSaved = async (): Promise<void> => {
+    await getMenuList()
   }
 
   const toggleExpand = (): void => {

@@ -56,9 +56,7 @@ public static class PermissionCodes
     public const string RoleEdit = "system:role:edit";
     public const string RoleDelete = "system:role:delete";
 
-    public const string MenuAdd = "system:menu:add";
     public const string MenuEdit = "system:menu:edit";
-    public const string MenuDelete = "system:menu:delete";
 
     #endregion
 }

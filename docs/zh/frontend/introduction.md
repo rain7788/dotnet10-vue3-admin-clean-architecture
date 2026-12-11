@@ -63,10 +63,10 @@ src/
 └── views/          # 页面视图
 ```
 
-## 后端路由模式
+## 代码声明路由与菜单编排（Code-First）
 
 ::: warning 重要
-Art Admin 使用**后端路由模式**——菜单由 `sys_menu` 表驱动，**禁止修改前端静态路由文件**（`asyncRoutes.ts`、`routesAlias.ts`）。新增页面必须在数据库 `sys_menu` 表中插入菜单记录。
+Art Admin 采用 **Code-First 后端路由与权限声明**——内置菜单、路由、组件与按钮权限编码统一在后端 `BuiltinMenuManifest`（配合 `PermissionCodes`）中声明，应用启动时自动幂等同步至 `sys_menu` / `sys_permission`（保留后台调整过的显示名称、图标、分组、排序与可见性）。**禁止修改前端静态路由文件**（`asyncRoutes.ts`、`routesAlias.ts`），新增业务页面只需在后端清单与路由中声明，无需在后台手工填路由或手写菜单 SQL。
 :::
 
 ## 定制增强与发版保护

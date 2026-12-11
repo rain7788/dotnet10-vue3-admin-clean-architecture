@@ -54,10 +54,10 @@ src/
 └── views/          # Page views
 ```
 
-## Backend Routing Mode
+## Code-First Menu Manifest & Layout Orchestration
 
 ::: warning Important
-Art Admin uses **backend routing mode** — menus are driven by the `sys_menu` database table. **Do not modify frontend static route files** (`asyncRoutes.ts`, `routesAlias.ts`). New pages must have corresponding `sys_menu` records.
+Art Admin uses a **Code-First menu & permission registry** — built-in routes, components, and button permission codes are declared in backend `BuiltinMenuManifest` (alongside `PermissionCodes`) and idempotently synced into `sys_menu` / `sys_permission` on startup while preserving admin-customized display names, icons, grouping, ordering, and visibility. **Do not modify frontend static route files** (`asyncRoutes.ts`, `routesAlias.ts`); the admin Menu page focuses strictly on safe layout orchestration instead of hand-typing routes or permission codes.
 :::
 
 ## Customizations & Seamless Release Updates

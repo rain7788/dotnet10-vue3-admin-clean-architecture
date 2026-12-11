@@ -41,4 +41,9 @@ public static class CacheKeys
     /// Demo：延迟队列接口限流计数器
     /// </summary>
     public static string DemoDelayQueueRateLimit => $"{Prefix}demo:dq:rate";
+
+    /// <summary>
+    /// 内置菜单与权限启动同步锁（配合 RedisLockExtensions，不手工加 lock: 前缀）
+    /// </summary>
+    public static string BuiltinMenuSyncLock => $"{Prefix}menu:sync";
 }

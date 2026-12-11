@@ -5,7 +5,7 @@ using Art.Infra.Framework.Routes;
 namespace Art.Api.Routes.Admin.System;
 
 /// <summary>
-/// 后台管理 - 菜单管理路由
+/// 后台管理 - 菜单编排路由（内置路由与权限由代码声明并启动自动同步，后台仅支持调整展示与排序）
 /// </summary>
 public class SysMenuRouter : IAdminRouterBase
 {
@@ -27,34 +27,10 @@ public class SysMenuRouter : IAdminRouterBase
             .AllowAnyAdmin()
             .WithSummary("获取用户菜单");
 
-        // 新增/更新菜单
+        // 更新已有菜单的展示名称、图标、分组、排序与可见性
         menuGroup.MapPost("update", async (UpdateMenuRequest request, SysMenuService service) =>
             await service.UpdateMenuAsync(request))
-            .RequirePermission(PermissionCodes.MenuAdd, PermissionCodes.MenuEdit)
-            .WithSummary("新增/更新菜单");
-
-        // 删除菜单
-        menuGroup.MapDelete("{id}", async (long id, SysMenuService service) =>
-        {
-            await service.DeleteMenuAsync(id);
-            return Results.Ok(new { message = "删除成功" });
-        })
-            .RequirePermission(PermissionCodes.MenuDelete)
-            .WithSummary("删除菜单");
-
-        // 新增/更新权限
-        menuGroup.MapPost("permission/update", async (UpdatePermissionRequest request, SysMenuService service) =>
-            await service.UpdatePermissionAsync(request))
-            .RequirePermission(PermissionCodes.MenuAdd, PermissionCodes.MenuEdit)
-            .WithSummary("新增/更新权限");
-
-        // 删除权限
-        menuGroup.MapDelete("permission/{id}", async (long id, SysMenuService service) =>
-        {
-            await service.DeletePermissionAsync(id);
-            return Results.Ok(new { message = "删除成功" });
-        })
-            .RequirePermission(PermissionCodes.MenuDelete)
-            .WithSummary("删除权限");
+            .RequirePermission(PermissionCodes.MenuEdit)
+            .WithSummary("更新菜单编排配置");
     }
 }

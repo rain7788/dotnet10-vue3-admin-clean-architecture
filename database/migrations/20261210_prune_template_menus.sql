@@ -1,5 +1,5 @@
--- 精简旧版模板示例菜单，保留核心工作区：总览指挥舱 / 系统管理 / 分布式实验室
--- 幂等脚本：仅删除历史模板预置 ID，不触碰业务自定义菜单、用户、角色与日志数据
+-- 精简旧版模板示例菜单，并升级为三层分组结构：概览 / 系统管理（含组织与权限）/ 基础设施（含分布式实验室）
+-- 幂等脚本：可重复执行，保留用户、角色、日志与已有角色权限关系
 
 SET NAMES utf8mb4;
 
@@ -23,7 +23,7 @@ WHERE `menu_id` IN (
     1000000000007000, 1000000000007001
 );
 
--- 2. 清理模板示例菜单（不包含系统管理 2000-2004 与分布式实验室）
+-- 2. 清理模板示例菜单
 DELETE FROM `sys_menu`
 WHERE `id` IN (
     1000000000001002, 1000000000001003,
@@ -43,17 +43,65 @@ WHERE `id` IN (
     1000000000007000, 1000000000007001
 );
 
--- 3. 统一核心菜单名称、图标与排序
-UPDATE `sys_menu` SET `name` = '总览指挥舱', `icon` = 'ri:pulse-line', `fixed_tab` = 1 WHERE `id` = 1000000000001001;
-UPDATE `sys_menu` SET `sort` = 2, `icon` = 'ri:settings-3-line' WHERE `id` = 1000000000002000;
-UPDATE `sys_menu` SET `name` = '分布式实验室', `sort` = 3 WHERE `id` = 1891234567890123456;
-UPDATE `sys_menu` SET `sort` = 1 WHERE `id` = 1891234567890123458;
-UPDATE `sys_menu` SET `sort` = 2 WHERE `id` = 1891234567890123459;
-UPDATE `sys_menu` SET `sort` = 3 WHERE `id` = 1891234567890123457;
+-- 3. 补齐二级折叠模块目录（组织与权限 / 分布式实验室）
+INSERT IGNORE INTO `sys_menu` (`id`, `parent_id`, `name`, `code`, `path`, `component`, `icon`, `sort`, `is_visible`, `status`) VALUES
+(1000000000002010, 1000000000002000, '组织与权限', 'system-access', '/system/access', '', 'ri:shield-user-line', 1, 1, 1),
+(1891234567890123460, 1891234567890123456, '分布式实验室', 'demo-lab', '/demo/lab', '', 'ri:flask-line', 1, 1, 1);
 
--- 4. 补齐超管在分布式实验室全部 3 个页面的菜单权限
+-- 4. 统一核心菜单名称、图标、归属分组、路由与排序
+UPDATE `sys_menu` SET `name` = '概览', `sort` = 1 WHERE `id` = 1000000000001000;
+UPDATE `sys_menu` SET `name` = '总览指挥舱', `icon` = 'ri:pulse-line', `fixed_tab` = 1, `sort` = 1 WHERE `id` = 1000000000001001;
+
+UPDATE `sys_menu` SET `name` = '系统管理', `sort` = 2, `icon` = 'ri:settings-3-line' WHERE `id` = 1000000000002000;
+UPDATE `sys_menu` SET `parent_id` = 1000000000002010, `path` = '/system/user', `sort` = 1 WHERE `id` = 1000000000002001;
+UPDATE `sys_menu` SET `parent_id` = 1000000000002010, `path` = '/system/role', `icon` = 'ri:shield-keyhole-line', `sort` = 2 WHERE `id` = 1000000000002002;
+UPDATE `sys_menu` SET `parent_id` = 1000000000002000, `name` = '菜单编排', `path` = '/system/menu', `sort` = 2 WHERE `id` = 1000000000002003;
+UPDATE `sys_menu` SET `parent_id` = 1000000000002000, `path` = '/system/log', `sort` = 3 WHERE `id` = 1000000000002004;
+
+UPDATE `sys_menu` SET `name` = '基础设施', `icon` = 'ri:server-line', `sort` = 3 WHERE `id` = 1891234567890123456;
+UPDATE `sys_menu` SET `parent_id` = 1891234567890123460, `sort` = 1 WHERE `id` = 1891234567890123458;
+UPDATE `sys_menu` SET `parent_id` = 1891234567890123460, `sort` = 2 WHERE `id` = 1891234567890123459;
+UPDATE `sys_menu` SET `parent_id` = 1891234567890123460, `sort` = 3 WHERE `id` = 1891234567890123457;
+
+-- 5. 补齐超管在全部核心菜单与折叠目录的绑定
 INSERT IGNORE INTO `sys_role_menu` (`role_id`, `menu_id`) VALUES
+(1000000000000001, 1000000000002010),
 (1000000000000001, 1891234567890123456),
+(1000000000000001, 1891234567890123460),
 (1000000000000001, 1891234567890123457),
 (1000000000000001, 1891234567890123458),
 (1000000000000001, 1891234567890123459);
+
+-- 6. 菜单进入 Code-First 编排模式：移除废弃的菜单新增/删除按钮权限，保留编排权限
+DELETE FROM `sys_role_permission`
+WHERE `permission_id` IN (
+    SELECT `id` FROM `sys_permission` WHERE `code` IN ('system:menu:add', 'system:menu:delete')
+);
+DELETE FROM `sys_permission` WHERE `code` IN ('system:menu:add', 'system:menu:delete');
+UPDATE `sys_permission` SET `name` = '编排菜单', `sort` = 1 WHERE `code` = 'system:menu:edit';
+
+-- 7. 幂等清理 sys_menu 与 sys_permission 中不再使用的历史模板字段
+DROP PROCEDURE IF EXISTS `drop_col_if_exists`;
+DELIMITER $$
+CREATE PROCEDURE `drop_col_if_exists`(IN tbl VARCHAR(64), IN col VARCHAR(64))
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = tbl AND COLUMN_NAME = col
+    ) THEN
+        SET @ddl = CONCAT('ALTER TABLE `', tbl, '` DROP COLUMN `', col, '`');
+        PREPARE stmt FROM @ddl;
+        EXECUTE stmt;
+        DEALLOCATE PREPARE stmt;
+    END IF;
+END$$
+DELIMITER ;
+
+CALL `drop_col_if_exists`('sys_menu', 'is_external');
+CALL `drop_col_if_exists`('sys_menu', 'is_iframe');
+CALL `drop_col_if_exists`('sys_menu', 'is_full_page');
+CALL `drop_col_if_exists`('sys_menu', 'link');
+CALL `drop_col_if_exists`('sys_menu', 'roles');
+CALL `drop_col_if_exists`('sys_menu', 'active_path');
+CALL `drop_col_if_exists`('sys_permission', 'description');
+DROP PROCEDURE IF EXISTS `drop_col_if_exists`;

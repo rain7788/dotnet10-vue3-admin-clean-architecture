@@ -46,7 +46,7 @@ public class SysMenu : EntityBaseWithUpdate
     public string? Icon { get; set; }
 
     /// <summary>
-    /// 排序（越大越靠前）
+    /// 排序（升序）
     /// </summary>
     public int Sort { get; set; } = 0;
 
@@ -56,39 +56,12 @@ public class SysMenu : EntityBaseWithUpdate
     public bool IsVisible { get; set; } = true;
 
     /// <summary>
-    /// 是否外链
-    /// </summary>
-    public bool IsExternal { get; set; } = false;
-
-    /// <summary>
-    /// 是否内嵌iframe
-    /// </summary>
-    public bool IsIframe { get; set; } = false;
-
-    /// <summary>
-    /// 是否全屏页面
-    /// </summary>
-    public bool IsFullPage { get; set; } = false;
-
-    /// <summary>
     /// 是否缓存
     /// </summary>
     public bool KeepAlive { get; set; } = true;
 
     /// <summary>
-    /// 外链地址
-    /// </summary>
-    [MaxLength(500)]
-    public string? Link { get; set; }
-
-    /// <summary>
-    /// 角色权限标识，多个用逗号分隔
-    /// </summary>
-    [MaxLength(500)]
-    public string? Roles { get; set; }
-
-    /// <summary>
-    /// 显示徽章
+    /// 显示徽章圆点
     /// </summary>
     public bool ShowBadge { get; set; } = false;
 
@@ -107,12 +80,6 @@ public class SysMenu : EntityBaseWithUpdate
     /// 标签隐藏
     /// </summary>
     public bool IsHideTab { get; set; } = false;
-
-    /// <summary>
-    /// 激活路径，用于详情页高亮父级菜单
-    /// </summary>
-    [MaxLength(200)]
-    public string? ActivePath { get; set; }
 
     /// <summary>
     /// 状态

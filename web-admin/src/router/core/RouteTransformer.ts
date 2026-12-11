@@ -44,6 +44,9 @@ export class RouteTransformer {
       this.handleIframeRoute(converted, route, depth)
     } else if (this.isFirstLevelRoute(route, depth)) {
       this.handleFirstLevelRoute(converted, route, component as string)
+    } else if (children?.length && !component) {
+      // 中间嵌套目录：不挂载错误占位组件，由 Vue Router 4 直接透传渲染子路由
+      converted.component = undefined
     } else {
       this.handleNormalRoute(converted, component as string)
     }

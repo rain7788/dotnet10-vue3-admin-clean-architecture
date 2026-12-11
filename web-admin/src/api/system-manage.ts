@@ -82,32 +82,10 @@ export function fetchGetMenuList() {
   })
 }
 
-// 新增/更新菜单
+// 更新菜单编排配置（名称、图标、上级分组、排序、可见性）
 export function fetchUpdateMenu(data: Api.SystemManage.UpdateMenuParams) {
   return request.post<Api.SystemManage.IdResponse>({
     url: '/admin/system/menu/update',
     data
-  })
-}
-
-// 删除菜单
-export function fetchDeleteMenu(id: string) {
-  return request.del<Api.SystemManage.MessageResponse>({
-    url: `/admin/system/menu/${id}`
-  })
-}
-
-// 新增/更新权限
-export function fetchUpdatePermission(data: Api.SystemManage.UpdatePermissionParams) {
-  return request.post<Api.SystemManage.IdResponse>({
-    url: '/admin/system/menu/permission/update',
-    data
-  })
-}
-
-// 删除权限
-export function fetchDeletePermission(id: string) {
-  return request.del<Api.SystemManage.MessageResponse>({
-    url: `/admin/system/menu/permission/${id}`
   })
 }
