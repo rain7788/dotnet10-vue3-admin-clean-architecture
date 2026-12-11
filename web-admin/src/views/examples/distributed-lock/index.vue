@@ -1,305 +1,484 @@
+<!-- Redis 分布式锁实验台（Obsidian Precision · 全幅发丝线工作台） -->
 <template>
-    <div class="pb-5">
-        <h2 class="mb-1 text-lg font-medium">Redis 分布式锁示例</h2>
-        <p class="mb-4 text-sm text-gray-500">
-            演示 Redis 分布式锁的两种获取方式：TryLock（立即返回）和 LockAsync（等待获取）
+  <div class="obs-lab-page">
+    <header class="obs-list-head">
+      <div>
+        <h1 class="obs-list-title">分布式锁实验</h1>
+        <p class="obs-list-sub">
+          实测 Redis SetNx + Lua 原子释放与看门狗续期：对比 TryLock（即时返回）与 LockAsync（排队等待）。
         </p>
+      </div>
+      <div class="flex-c gap-2">
+        <ElButton :loading="statusLoading" @click="refreshStatus">
+          <ArtSvgIcon icon="ri:refresh-line" class="mr-1 text-sm" />
+          刷新状态
+        </ElButton>
+      </div>
+    </header>
 
-        <ElCard shadow="never" class="art-card-xs">
-            <!-- 锁状态 -->
-            <div class="mb-4">
-                <h3 class="mb-2 text-base font-medium">锁状态</h3>
-                <div class="flex items-center gap-4">
-                    <ElTag :type="lockStatus.isLocked ? 'danger' : 'success'" size="large">
-                        {{ lockStatus.isLocked ? '🔒 已锁定' : '🔓 空闲' }}
-                    </ElTag>
-                    <span v-if="lockStatus.isLocked" class="text-sm text-gray-500">
-                        剩余 TTL：{{ lockStatus.remainingTtlSeconds }}s
-                    </span>
-                    <ElButton size="small" :loading="statusLoading" @click="refreshStatus">
-                        刷新状态
-                    </ElButton>
-                </div>
+    <!-- 状态通栏指标带 -->
+    <section class="lab-ribbon">
+      <div class="lab-ribbon-cell">
+        <div class="lab-ribbon-label">当前锁状态</div>
+        <div class="flex-c gap-2 mt-2">
+          <span
+            class="size-2 rounded-full"
+            :class="lockStatus.isLocked ? 'bg-danger' : 'bg-success'"
+          />
+          <span class="text-lg font-semibold text-g-900">
+            {{ lockStatus.isLocked ? '已锁定' : '空闲可用' }}
+          </span>
+        </div>
+      </div>
+      <div class="lab-ribbon-cell">
+        <div class="lab-ribbon-label">锁键名 (Lock Key)</div>
+        <div class="art-mono text-sm text-g-800 mt-2 truncate">
+          {{ lockStatus.lockKey || 'demo:distributed:lock' }}
+        </div>
+      </div>
+      <div class="lab-ribbon-cell">
+        <div class="lab-ribbon-label">剩余 TTL</div>
+        <div class="art-mono text-lg font-semibold text-g-900 mt-2">
+          {{ lockStatus.isLocked ? `${lockStatus.remainingTtlSeconds}s` : '0s' }}
+        </div>
+      </div>
+    </section>
+
+    <!-- 左右发丝线双栏 -->
+    <section class="lab-split">
+      <!-- 左侧交互操作区 -->
+      <div class="lab-col lab-col-left">
+        <!-- TryLock -->
+        <div class="lab-block">
+          <div class="lab-block-head">
+            <span class="lab-tag art-mono">TRY LOCK</span>
+            <h3 class="lab-block-title">方式一：TryLock（即时返回）</h3>
+          </div>
+          <p class="lab-block-desc">
+            尝试获取锁，无论成功或失败都立即返回，不阻塞等待。适合防重复提交与快速失败场景。
+          </p>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <ElInputNumber
+              v-model="tryLockHoldSeconds"
+              :min="1"
+              :max="30"
+              :step="1"
+              controls-position="right"
+              style="width: 124px"
+            />
+            <span class="text-xs text-g-500">持有秒数</span>
+            <ElButton type="primary" :loading="tryLocking" @click="handleTryLock">
+              TryLock 获取锁
+            </ElButton>
+          </div>
+        </div>
+
+        <!-- LockAsync -->
+        <div class="lab-block">
+          <div class="lab-block-head">
+            <span class="lab-tag art-mono">LOCK ASYNC</span>
+            <h3 class="lab-block-title">方式二：LockAsync（排队等待）</h3>
+          </div>
+          <p class="lab-block-desc">
+            若锁被占用则轮询重试直至获取成功或超时，并由看门狗自动续期。适合串行关键资源操作。
+          </p>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <ElInputNumber
+              v-model="waitLockHoldSeconds"
+              :min="1"
+              :max="15"
+              :step="1"
+              controls-position="right"
+              style="width: 112px"
+            />
+            <span class="text-xs text-g-500">持有(s)</span>
+            <ElInputNumber
+              v-model="waitLockWaitSeconds"
+              :min="1"
+              :max="30"
+              :step="1"
+              controls-position="right"
+              style="width: 112px"
+            />
+            <span class="text-xs text-g-500">超时(s)</span>
+            <ElButton :loading="waitLocking" @click="handleWaitLock">LockAsync 等待获取</ElButton>
+          </div>
+        </div>
+
+        <!-- 并发竞争 -->
+        <div class="lab-block">
+          <div class="lab-block-head">
+            <span class="lab-tag art-mono">CONCURRENCY</span>
+            <h3 class="lab-block-title">并发竞争演练</h3>
+          </div>
+          <p class="lab-block-desc">同时发出 3 路并发请求，直观验证互斥与排队行为。</p>
+          <div class="flex flex-wrap gap-2">
+            <ElButton
+              :loading="concurrentTryLocking"
+              :disabled="concurrentTryLocking || concurrentWaitLocking"
+              @click="handleConcurrentTryLock"
+            >
+              并发 3 × TryLock
+            </ElButton>
+            <ElButton
+              :loading="concurrentWaitLocking"
+              :disabled="concurrentTryLocking || concurrentWaitLocking"
+              @click="handleConcurrentWaitLock"
+            >
+              并发 3 × WaitLock
+            </ElButton>
+          </div>
+        </div>
+
+        <!-- 终端输出面板 -->
+        <div class="lab-block lab-block-last">
+          <div class="flex-cb mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-g-500">
+              实时执行回执
+            </span>
+            <button
+              v-if="logs.length"
+              type="button"
+              class="text-xs text-g-500 hover:text-g-900 cursor-pointer bg-transparent border-0"
+              @click="logs = []"
+            >
+              清空
+            </button>
+          </div>
+          <div class="lab-terminal art-mono">
+            <div v-if="!logs.length" class="text-g-500">待命：触发上方任一操作查看 Redis 锁回执…</div>
+            <div
+              v-for="(line, idx) in logs"
+              :key="idx"
+              class="lab-terminal-line"
+              :class="line.ok ? 'text-success' : 'text-warning'"
+            >
+              <span class="text-g-500 mr-2">[{{ line.time }}]</span>
+              <span>{{ line.text }}</span>
             </div>
+          </div>
+        </div>
+      </div>
 
-            <ElDivider />
+      <!-- 右侧 C# 参考代码区 -->
+      <div class="lab-col">
+        <div class="mb-4">
+          <h3 class="text-sm font-semibold text-g-900">后端 C# 调用参考</h3>
+          <p class="text-xs text-g-500 mt-1">基于 FreeRedis + Lua 原子脚本，支持 using 自动释放</p>
+        </div>
 
-            <!-- TryLock 演示 -->
-            <div class="mb-4">
-                <h3 class="mb-2 text-base font-medium">
-                    方式一：TryLock（立即返回）
-                </h3>
-                <p class="mb-3 text-sm text-gray-500">
-                    尝试获取锁，无论成功或失败都<strong>立即返回</strong>，不会阻塞等待。适合"拿不到就放弃"的场景。
-                </p>
-                <ElSpace>
-                    <ElInputNumber v-model="tryLockHoldSeconds" :min="1" :max="30" :step="1" controls-position="right"
-                        style="width: 180px" />
-                    <span class="text-sm text-gray-500">持有秒数</span>
-                    <ElButton type="primary" :loading="tryLocking" @click="handleTryLock">
-                        TryLock 获取锁
-                    </ElButton>
-                </ElSpace>
-                <div v-if="tryLockResult" class="mt-3">
-                    <ElAlert :type="tryLockResult.acquired ? 'success' : 'warning'" :closable="false">
-                        <template #title>{{ tryLockResult.message }}</template>
-                        <div v-if="tryLockResult.acquired" class="text-sm mt-1">
-                            持有时长：{{ tryLockResult.heldForMs }}ms
-                        </div>
-                    </ElAlert>
-                </div>
-            </div>
+        <div class="mb-5">
+          <div class="text-xs font-medium text-g-700 mb-2">TryLock（立即返回）</div>
+          <pre class="lab-code art-mono"><code>using var locker = _cache.TryLock("my-resource", timeoutSeconds: 30);
+if (locker == null)
+    throw new BadRequestException("操作正在进行中，请稍后再试");
 
-            <ElDivider />
+await DoSomethingAsync();</code></pre>
+        </div>
 
-            <!-- LockAsync 演示 -->
-            <div class="mb-4">
-                <h3 class="mb-2 text-base font-medium">
-                    方式二：LockAsync（等待获取）
-                </h3>
-                <p class="mb-3 text-sm text-gray-500">
-                    等待获取锁，如果锁被占用会<strong>轮询重试</strong>直到获取成功或超时。适合"必须拿到锁才能继续"的场景。
-                </p>
-                <ElSpace wrap>
-                    <div class="flex items-center gap-2">
-                        <ElInputNumber v-model="waitLockHoldSeconds" :min="1" :max="15" :step="1"
-                            controls-position="right" style="width: 180px" />
-                        <span class="text-sm text-gray-500">持有秒数</span>
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <ElInputNumber v-model="waitLockWaitSeconds" :min="1" :max="30" :step="1"
-                            controls-position="right" style="width: 180px" />
-                        <span class="text-sm text-gray-500">等待超时秒数</span>
-                    </div>
-                    <ElButton type="warning" :loading="waitLocking" @click="handleWaitLock">
-                        LockAsync 等待获取锁
-                    </ElButton>
-                </ElSpace>
-                <div v-if="waitLockResult" class="mt-3">
-                    <ElAlert :type="waitLockResult.acquired ? 'success' : 'warning'" :closable="false">
-                        <template #title>{{ waitLockResult.message }}</template>
-                        <div v-if="waitLockResult.acquired" class="text-sm mt-1">
-                            持有时长：{{ waitLockResult.heldForMs }}ms
-                        </div>
-                    </ElAlert>
-                </div>
-            </div>
+        <div class="mb-5">
+          <div class="text-xs font-medium text-g-700 mb-2">LockAsync（排队 + 看门狗续期）</div>
+          <pre class="lab-code art-mono"><code>await using var locker = await _cache.LockAsync(
+    "my-resource",
+    timeout: TimeSpan.FromSeconds(30),
+    waitTimeout: TimeSpan.FromSeconds(10),
+    retryInterval: 200,
+    enableWatchdog: true);
 
-            <ElDivider />
+if (locker == null)
+    throw new BadRequestException("获取锁超时");
 
-            <!-- 并发竞争演示 -->
-            <div>
-                <h3 class="mb-2 text-base font-medium">并发竞争演示</h3>
-                <p class="mb-3 text-sm text-gray-500">
-                    同时发起多个锁请求，观察锁的互斥效果。可以打开多个浏览器标签页同时操作来模拟多客户端竞争。
-                </p>
-                <ElSpace wrap>
-                    <ElButton :loading="concurrentTryLocking" :disabled="concurrentTryLocking || concurrentWaitLocking"
-                        @click="handleConcurrentTryLock">
-                        同时发起 3 个 TryLock
-                    </ElButton>
-                    <ElButton :loading="concurrentWaitLocking" :disabled="concurrentTryLocking || concurrentWaitLocking"
-                        @click="handleConcurrentWaitLock">
-                        同时发起 3 个 WaitLock
-                    </ElButton>
-                </ElSpace>
-                <div v-if="concurrentResults.length" class="mt-3 space-y-2">
-                    <ElAlert v-for="(r, i) in concurrentResults" :key="i" :type="r.acquired ? 'success' : 'warning'"
-                        :closable="false">
-                        <template #title>请求 {{ i + 1 }}：{{ r.message }}</template>
-                    </ElAlert>
-                </div>
-            </div>
-        </ElCard>
+await DoSomethingAsync();</code></pre>
+        </div>
 
-        <!-- 用法说明 -->
-        <ElCard shadow="never" class="art-card-xs mt-4">
-            <h3 class="mb-2 text-base font-medium">后端用法说明</h3>
-            <div class="text-sm text-gray-600 space-y-4">
-                <div>
-                    <p class="font-medium mb-1">方式一：TryLock — 立即返回（拿不到就放弃）</p>
-                    <pre class="bg-gray-50 rounded p-3 overflow-x-auto"><code>// using 自动释放锁，locker 为 null 表示获取失败
-                    using var locker = _cache.TryLock("my-resource", timeoutSeconds: 30);
-                    if (locker == null)
-                    {
-                    throw new BadRequestException("操作正在进行中，请稍后再试");
-                    }
-
-                    // 获取成功，执行业务逻辑...
-                    await DoSomethingAsync();</code></pre>
-                </div>
-
-                <div>
-                    <p class="font-medium mb-1">方式二：LockAsync — 等待获取（排队等锁）</p>
-                    <pre class="bg-gray-50 rounded p-3 overflow-x-auto"><code>// await using 异步释放，等待最多 10 秒
-                    await using var locker = await _cache.LockAsync(
-                    "my-resource",
-                    timeout: TimeSpan.FromSeconds(30), // 锁超时时间
-                    waitTimeout: TimeSpan.FromSeconds(10), // 等待获取超时
-                    retryInterval: 200, // 重试间隔 ms
-                    enableWatchdog: true); // 看门狗自动续期
-
-                    if (locker == null)
-                    {
-                    throw new BadRequestException("获取锁超时，请稍后再试");
-                    }
-
-                    // 获取成功，执行业务逻辑...
-                    await DoSomethingAsync();</code></pre>
-                </div>
-
-                <div>
-                    <p class="font-medium mb-1">核心特性</p>
-                    <ul class="list-disc list-inside pl-2">
-                        <li><code class="bg-gray-100 px-1 rounded">SetNx</code> — 原子性获取锁，保证互斥</li>
-                        <li><code class="bg-gray-100 px-1 rounded">Lua 脚本释放</code> —
-                            只有持有者才能释放锁，防止误删</li>
-                        <li><code class="bg-gray-100 px-1 rounded">看门狗续期</code> —
-                            每 timeout/3 自动续期，防止业务未完成锁就过期</li>
-                        <li><code class="bg-gray-100 px-1 rounded">IDisposable</code> / <code
-                                class="bg-gray-100 px-1 rounded">IAsyncDisposable</code> — 支持 using / await using
-                            自动释放</li>
-                    </ul>
-                </div>
-
-                <div>
-                    <p class="font-medium mb-1">适用场景</p>
-                    <ul class="list-disc list-inside pl-2">
-                        <li>防止重复提交（同一操作并发时只执行一次）</li>
-                        <li>分布式任务调度（多个 Pod 只有一个执行）</li>
-                        <li>库存扣减等需要原子操作的场景</li>
-                        <li>限流降级（获取不到锁直接返回提示）</li>
-                    </ul>
-                </div>
-            </div>
-        </ElCard>
-    </div>
+        <div class="lab-spec-list">
+          <div class="lab-spec-item">
+            <span class="art-mono text-xs text-theme">SetNx</span>
+            <span>原子抢锁，严格保证单实例互斥</span>
+          </div>
+          <div class="lab-spec-item">
+            <span class="art-mono text-xs text-theme">Lua Release</span>
+            <span>校验唯一持有 Token 后释放，杜绝误删他人锁</span>
+          </div>
+          <div class="lab-spec-item">
+            <span class="art-mono text-xs text-theme">Watchdog</span>
+            <span>每 timeout/3 自动续租，防止长耗时任务提前过期</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
-import { fetchTryLock, fetchWaitLock, fetchLockStatus } from '@/api/demo'
+  import { ref, onMounted, onUnmounted } from 'vue'
+  import { fetchTryLock, fetchWaitLock, fetchLockStatus } from '@/api/demo'
 
-const tryLockHoldSeconds = ref(5)
-const waitLockHoldSeconds = ref(3)
-const waitLockWaitSeconds = ref(10)
+  defineOptions({ name: 'DistributedLock' })
 
-const tryLocking = ref(false)
-const waitLocking = ref(false)
-const statusLoading = ref(false)
-const concurrentTryLocking = ref(false)
-const concurrentWaitLocking = ref(false)
+  const tryLockHoldSeconds = ref(5)
+  const waitLockHoldSeconds = ref(3)
+  const waitLockWaitSeconds = ref(10)
 
-const tryLockResult = ref<any>(null)
-const waitLockResult = ref<any>(null)
-const concurrentResults = ref<any[]>([])
+  const tryLocking = ref(false)
+  const waitLocking = ref(false)
+  const statusLoading = ref(false)
+  const concurrentTryLocking = ref(false)
+  const concurrentWaitLocking = ref(false)
 
-const lockStatus = ref({ isLocked: false, lockKey: '', remainingTtlSeconds: 0 })
+  const logs = ref<{ time: string; text: string; ok: boolean }[]>([])
+  const lockStatus = ref({ isLocked: false, lockKey: '', remainingTtlSeconds: 0 })
 
-let refreshTimer: number | null = null
+  let refreshTimer: number | null = null
 
-const refreshStatus = async () => {
+  const appendLog = (text: string, ok: boolean) => {
+    const time = new Date().toLocaleTimeString('zh-CN', { hour12: false })
+    logs.value.unshift({ time, text, ok })
+    if (logs.value.length > 20) logs.value.pop()
+  }
+
+  const refreshStatus = async () => {
     statusLoading.value = true
     try {
-        const res = await fetchLockStatus()
-        lockStatus.value = res
+      lockStatus.value = await fetchLockStatus()
     } catch {
-        // 全局拦截器已处理错误弹窗
+      // 全局拦截器已处理
     } finally {
-        statusLoading.value = false
+      statusLoading.value = false
     }
-}
+  }
 
-const handleTryLock = async () => {
+  const handleTryLock = async () => {
     tryLocking.value = true
-    tryLockResult.value = null
     try {
-        tryLockResult.value = await fetchTryLock({ holdSeconds: tryLockHoldSeconds.value })
-        await refreshStatus()
+      const res = await fetchTryLock({ holdSeconds: tryLockHoldSeconds.value })
+      appendLog(
+        `TryLock: ${res.message}${res.acquired ? ` (持有 ${res.heldForMs}ms)` : ''}`,
+        Boolean(res.acquired)
+      )
+      await refreshStatus()
     } catch {
-        // 全局拦截器已处理错误弹窗
+      // 全局拦截器已处理
     } finally {
-        tryLocking.value = false
+      tryLocking.value = false
     }
-}
+  }
 
-const handleWaitLock = async () => {
+  const handleWaitLock = async () => {
     waitLocking.value = true
-    waitLockResult.value = null
     try {
-        waitLockResult.value = await fetchWaitLock({
-            holdSeconds: waitLockHoldSeconds.value,
-            waitSeconds: waitLockWaitSeconds.value
-        })
-        await refreshStatus()
+      const res = await fetchWaitLock({
+        holdSeconds: waitLockHoldSeconds.value,
+        waitSeconds: waitLockWaitSeconds.value
+      })
+      appendLog(
+        `LockAsync: ${res.message}${res.acquired ? ` (持有 ${res.heldForMs}ms)` : ''}`,
+        Boolean(res.acquired)
+      )
+      await refreshStatus()
     } catch {
-        // 全局拦截器已处理错误弹窗
+      // 全局拦截器已处理
     } finally {
-        waitLocking.value = false
+      waitLocking.value = false
     }
-}
+  }
 
-const handleConcurrentTryLock = async () => {
+  const handleConcurrentTryLock = async () => {
     if (concurrentTryLocking.value || concurrentWaitLocking.value) return
-
     concurrentTryLocking.value = true
-    concurrentResults.value = []
     try {
-        const promises = Array.from({ length: 3 }, () =>
-            fetchTryLock({ holdSeconds: 5 }).catch(() => ({
-                acquired: false,
-                message: '请求失败',
-                lockKey: '',
-                heldForMs: 0
-            }))
+      const results = await Promise.all(
+        Array.from({ length: 3 }, () =>
+          fetchTryLock({ holdSeconds: 5 }).catch(() => ({
+            acquired: false,
+            message: '请求失败',
+            lockKey: '',
+            heldForMs: 0
+          }))
         )
-        concurrentResults.value = await Promise.all(promises)
-        await refreshStatus()
+      )
+      results.forEach((r, i) => appendLog(`并发 TryLock #${i + 1}: ${r.message}`, Boolean(r.acquired)))
+      await refreshStatus()
     } finally {
-        concurrentTryLocking.value = false
+      concurrentTryLocking.value = false
     }
-}
+  }
 
-const handleConcurrentWaitLock = async () => {
+  const handleConcurrentWaitLock = async () => {
     if (concurrentTryLocking.value || concurrentWaitLocking.value) return
-
     concurrentWaitLocking.value = true
-    concurrentResults.value = []
     try {
-        const promises = Array.from({ length: 3 }, () =>
-            fetchWaitLock({ holdSeconds: 2, waitSeconds: 15 }).catch(() => ({
-                acquired: false,
-                message: '请求失败',
-                lockKey: '',
-                heldForMs: 0
-            }))
+      const results = await Promise.all(
+        Array.from({ length: 3 }, () =>
+          fetchWaitLock({ holdSeconds: 2, waitSeconds: 15 }).catch(() => ({
+            acquired: false,
+            message: '请求失败',
+            lockKey: '',
+            heldForMs: 0
+          }))
         )
-        concurrentResults.value = await Promise.all(promises)
-        await refreshStatus()
+      )
+      results.forEach((r, i) =>
+        appendLog(`并发 WaitLock #${i + 1}: ${r.message}`, Boolean(r.acquired))
+      )
+      await refreshStatus()
     } finally {
-        concurrentWaitLocking.value = false
+      concurrentWaitLocking.value = false
     }
-}
+  }
 
-onMounted(() => {
-    refreshStatus()
-    refreshTimer = window.setInterval(() => refreshStatus(), 2000)
-})
+  onMounted(() => {
+    void refreshStatus()
+    refreshTimer = window.setInterval(() => void refreshStatus(), 2000)
+  })
 
-onUnmounted(() => {
+  onUnmounted(() => {
     if (refreshTimer) clearInterval(refreshTimer)
-})
+  })
 </script>
 
-<style scoped>
-code {
-    font-family: 'Courier New', monospace;
-    font-size: 0.9em;
-}
+<style lang="scss" scoped>
+  .obs-lab-page {
+    width: 100%;
 
-pre {
-    font-family: 'Courier New', monospace;
-    font-size: 0.85em;
-    line-height: 1.5;
-}
+    :deep(.el-button + .el-button) {
+      margin-left: 0;
+    }
+  }
+
+  .lab-ribbon {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-top: 1px solid var(--art-card-border);
+    border-bottom: 1px solid var(--art-card-border);
+  }
+
+  .lab-ribbon-cell {
+    padding: 18px 32px;
+    border-right: 1px solid var(--art-card-border);
+
+    &:last-child {
+      border-right: none;
+    }
+  }
+
+  .lab-ribbon-label {
+    font-size: 11.5px;
+    color: var(--art-gray-500);
+  }
+
+  .lab-split {
+    display: grid;
+    grid-template-columns: 1.25fr 1fr;
+  }
+
+  .lab-col {
+    padding: 24px 32px 36px;
+  }
+
+  .lab-col-left {
+    border-right: 1px solid var(--art-card-border);
+  }
+
+  .lab-block {
+    padding-bottom: 20px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--art-card-border);
+
+    &.lab-block-last {
+      padding-bottom: 0;
+      margin-bottom: 0;
+      border-bottom: none;
+    }
+  }
+
+  .lab-block-head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+
+  .lab-tag {
+    padding: 2px 6px;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--theme-color);
+    background: var(--art-el-active-color);
+    border-radius: 4px;
+  }
+
+  .lab-block-title {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 620;
+    color: var(--art-gray-900);
+  }
+
+  .lab-block-desc {
+    margin: 0 0 12px;
+    font-size: 12.5px;
+    color: var(--art-gray-600);
+  }
+
+  .lab-terminal {
+    min-height: 116px;
+    max-height: 220px;
+    padding: 12px 14px;
+    overflow-y: auto;
+    font-size: 12px;
+    line-height: 1.65;
+    background: var(--art-surface-subtle);
+    border: 1px solid var(--art-card-border);
+    border-radius: 8px;
+  }
+
+  .lab-code {
+    padding: 12px 14px;
+    margin: 0;
+    overflow-x: auto;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--art-gray-800);
+    background: var(--art-surface-subtle);
+    border: 1px solid var(--art-card-border);
+    border-radius: 8px;
+  }
+
+  .lab-spec-list {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--art-card-border);
+  }
+
+  .lab-spec-item {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    padding: 10px 0;
+    font-size: 12.5px;
+    color: var(--art-gray-600);
+    border-bottom: 1px solid var(--art-card-border);
+  }
+
+  @media (width <= 960px) {
+    .lab-ribbon,
+    .lab-split {
+      grid-template-columns: 1fr;
+    }
+
+    .lab-ribbon-cell,
+    .lab-col-left {
+      border-right: none;
+      border-bottom: 1px solid var(--art-card-border);
+    }
+  }
+
+  @media (width <= 640px) {
+    .lab-ribbon-cell,
+    .lab-col {
+      padding-right: 16px;
+      padding-left: 16px;
+    }
+  }
 </style>

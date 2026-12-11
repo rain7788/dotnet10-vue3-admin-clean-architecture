@@ -2,7 +2,7 @@
 <template>
   <div class="layout-search">
     <ElDialog v-model="showSearchDialog" width="600" :show-close="false" :lock-scroll="false" modal-class="search-modal"
-      @close="closeSearchDialog">
+      @closed="closeSearchDialog">
       <ElInput v-model.trim="searchVal" :placeholder="$t('search.placeholder')" @input="search" @blur="searchBlur"
         ref="searchInput" :prefix-icon="Search" class="h-12">
         <template #suffix>
@@ -141,6 +141,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  mittBus.off('openSearchDialog', openSearchDialog)
   document.removeEventListener('keydown', handleKeydown)
 })
 
@@ -165,6 +166,7 @@ const handleKeydown = (event: KeyboardEvent) => {
       highlightNext()
     } else if (event.key === 'Enter') {
       event.preventDefault()
+      event.stopPropagation()
       selectHighlighted()
     } else if (event.key === 'Escape') {
       event.preventDefault()
@@ -313,11 +315,10 @@ const searchBlur = () => {
 }
 
 const searchGoPage = (item: AppRouteRecord) => {
+  searchInput.value?.blur()
   showSearchDialog.value = false
   addHistory(item)
   handleMenuJump(item)
-  searchVal.value = ''
-  searchResult.value = []
 }
 
 // 历史记录管理

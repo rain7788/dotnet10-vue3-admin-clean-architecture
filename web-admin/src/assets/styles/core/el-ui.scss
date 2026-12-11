@@ -118,32 +118,32 @@ html.dark .el-card {
 
 .dark .el-popover,
 .dark .el-popover.el-popper {
-  background-color: #131c2e !important;
+  background-color: var(--art-surface-elev) !important;
 }
 
 .el-overlay {
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  background-color: rgba(0, 0, 0, 0.36);
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
 }
 
 .el-dialog {
-  border-radius: 14px !important;
-  border: 1px solid var(--art-card-border) !important;
+  background-color: var(--art-surface-elev) !important;
+  border-radius: 12px !important;
+  border: 1px solid var(--default-border-dashed) !important;
   box-shadow: var(--art-popover-shadow) !important;
   overflow: hidden;
 }
 
 .el-drawer {
-  border-left: 1px solid var(--art-card-border) !important;
+  background-color: var(--art-surface-elev) !important;
+  border-left: 1px solid var(--default-border-dashed) !important;
   box-shadow: var(--art-popover-shadow) !important;
   overflow: hidden !important;
 
-  &.rtl {
-    border-radius: 16px 0 0 16px !important;
-  }
-
+  &.rtl,
   &.ltr {
-    border-radius: 0 16px 16px 0 !important;
+    border-radius: 0 !important;
   }
 }
 
@@ -279,31 +279,33 @@ html.dark .el-card {
   &:not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(
       .el-button--danger
     ):not(.el-button--info):not(.is-text):not(.is-link) {
-    color: var(--art-gray-700);
-    background-color: var(--default-box-color);
-    border-color: var(--default-border-dashed);
+    color: var(--art-gray-800);
+    background-color: transparent;
+    border-color: var(--art-card-border);
 
     &:hover,
     &:focus-visible {
       color: var(--art-gray-900);
-      background-color: var(--art-surface-subtle);
-      border-color: var(--art-gray-400);
+      background-color: var(--art-hover-color);
+      border-color: var(--default-border-dashed);
     }
   }
 
   &.el-button--primary:not(.is-plain):not(.is-link):not(.is-text) {
-    --el-button-hover-bg-color: var(--el-color-primary-dark-1);
-    --el-button-hover-border-color: var(--el-color-primary-dark-1);
-    --el-button-active-bg-color: var(--el-color-primary-dark-2);
-    --el-button-active-border-color: var(--el-color-primary-dark-2);
-    box-shadow:
-      0 1px 2px rgba(37, 99, 235, 0.24),
-      inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    --el-button-bg-color: var(--art-primary-btn-bg);
+    --el-button-border-color: var(--art-primary-btn-bg);
+    --el-button-text-color: var(--art-primary-btn-fg);
+    --el-button-hover-bg-color: var(--art-primary-btn-hover);
+    --el-button-hover-border-color: var(--art-primary-btn-hover);
+    --el-button-hover-text-color: var(--art-primary-btn-fg);
+    --el-button-active-bg-color: var(--art-primary-btn-active);
+    --el-button-active-border-color: var(--art-primary-btn-active);
+    --el-button-active-text-color: var(--art-primary-btn-fg);
+    font-weight: 550;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
 
     &:hover {
-      box-shadow:
-        0 4px 12px rgba(37, 99, 235, 0.28),
-        inset 0 1px 0 rgba(255, 255, 255, 0.2);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
     }
   }
 
@@ -362,21 +364,69 @@ html.dark .el-card {
   }
 }
 
-// 修改 el-tag 样式（克制低饱和胶囊）
+// 修改 el-tag 样式（Obsidian 轻透低饱和徽章）
 .el-tag {
-  font-size: 12px !important;
-  font-weight: 500;
-  border-radius: 999px !important;
+  font-size: 11.5px !important;
+  font-weight: 550;
+  border-radius: 6px !important;
   transition: all 0s !important;
 
   &.el-tag--default {
-    height: 24px !important;
-    padding: 0 9px !important;
+    height: 23px !important;
+    padding: 0 8px !important;
   }
 
   &.el-tag--small {
-    height: 22px !important;
-    padding: 0 8px !important;
+    height: 21px !important;
+    padding: 0 7px !important;
+  }
+
+  &.el-tag--info:not(.el-tag--dark) {
+    color: var(--art-gray-700);
+    background-color: var(--art-surface-subtle);
+    border-color: var(--art-card-border);
+  }
+
+  &.el-tag--primary:not(.el-tag--dark) {
+    color: var(--theme-color);
+    background-color: var(--art-el-active-color);
+    border-color: color-mix(in srgb, var(--theme-color) 20%, transparent);
+  }
+
+  &.el-tag--success:not(.el-tag--dark) {
+    color: var(--art-success);
+    background-color: color-mix(in srgb, var(--art-success) 11%, transparent);
+    border-color: color-mix(in srgb, var(--art-success) 20%, transparent);
+  }
+
+  &.el-tag--warning:not(.el-tag--dark) {
+    color: var(--art-warning);
+    background-color: color-mix(in srgb, var(--art-warning) 11%, transparent);
+    border-color: color-mix(in srgb, var(--art-warning) 20%, transparent);
+  }
+
+  &.el-tag--danger:not(.el-tag--dark) {
+    color: var(--art-danger);
+    background-color: color-mix(in srgb, var(--art-danger) 11%, transparent);
+    border-color: color-mix(in srgb, var(--art-danger) 20%, transparent);
+  }
+}
+
+.dark .el-tag {
+  &.el-tag--primary:not(.el-tag--dark) {
+    color: #7ee9dc;
+  }
+
+  &.el-tag--success:not(.el-tag--dark) {
+    color: #6ee7b7;
+  }
+
+  &.el-tag--warning:not(.el-tag--dark) {
+    color: #fcd34d;
+  }
+
+  &.el-tag--danger:not(.el-tag--dark) {
+    color: #fca5a5;
   }
 }
 

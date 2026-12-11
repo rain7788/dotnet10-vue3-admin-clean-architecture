@@ -1,10 +1,9 @@
 .app-layout {
-  --art-shell-inset: 0px;
-
   display: flex;
   width: 100%;
-  min-height: 100vh;
-  background: var(--art-shell-bg);
+  height: 100vh;
+  overflow: hidden;
+  background: var(--default-bg-color);
 
   #app-sidebar {
     flex-shrink: 0;
@@ -16,8 +15,11 @@
     flex-direction: column;
     min-width: 0;
     height: 100vh;
-    overflow: auto;
-    background: var(--default-bg-color);
+    overflow-x: hidden;
+    overflow-y: auto;
+    background-color: var(--default-bg-color);
+    background-image: var(--art-ambient-glow);
+    background-repeat: no-repeat;
 
     #app-header {
       position: sticky;
@@ -29,49 +31,20 @@
 
     #app-content {
       flex: 1;
-      padding-top: 14px;
 
       :deep(.layout-content) {
         box-sizing: border-box;
-        width: calc(100% - 40px);
-        margin: auto;
+        width: 100%;
+        margin: 0 auto;
 
-        // 子页面默认 style
+        // 兼容旧版子页面默认内边距；新版全幅页面通过 .obs-page 自主控制边距
         .page-content {
           position: relative;
           box-sizing: border-box;
-          padding: 20px;
+          padding: 20px 28px;
           overflow: hidden;
           background: var(--default-box-color);
-          border-radius: calc(var(--custom-radius) / 2 + 2px) !important;
         }
-      }
-    }
-  }
-
-  // macOS 桌面软件感：左侧清透冰蓝外框 + 右侧浮起圆角独立窗口画布
-  &.is-macos-shell {
-    @media only screen and (width > 800px) {
-      --art-shell-inset: 20px;
-
-      height: 100vh;
-      overflow: hidden;
-
-      #app-sidebar {
-        :deep(.layout-sidebar) {
-          border-right-color: transparent !important;
-        }
-      }
-
-      #app-main {
-        height: calc(100vh - 20px);
-        margin: 10px 10px 10px 0;
-        overflow-x: hidden;
-        overflow-y: auto;
-        background: var(--default-box-color);
-        border: 1px solid var(--art-card-border);
-        border-radius: 14px;
-        box-shadow: var(--art-window-shadow);
       }
     }
   }
@@ -79,16 +52,10 @@
 
 @media only screen and (width <= 1180px) {
   .app-layout {
+    height: 100dvh;
+
     #app-main {
       height: 100dvh;
-    }
-
-    &.is-macos-shell {
-      @media only screen and (width > 800px) {
-        #app-main {
-          height: calc(100dvh - 20px);
-        }
-      }
     }
   }
 }
@@ -96,6 +63,9 @@
 @media only screen and (width <= 800px) {
   .app-layout {
     position: relative;
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
 
     #app-sidebar {
       position: fixed;
@@ -109,24 +79,6 @@
       width: 100%;
       height: auto;
       overflow: visible;
-
-      #app-content {
-        :deep(.layout-content) {
-          width: calc(100% - 32px);
-        }
-      }
-    }
-  }
-}
-
-@media only screen and (width <= 640px) {
-  .app-layout {
-    #app-main {
-      #app-content {
-        :deep(.layout-content) {
-          width: calc(100% - 24px);
-        }
-      }
     }
   }
 }

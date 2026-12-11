@@ -1,37 +1,37 @@
 /*
-* 深色主题（C1 · Deep Cobalt Air）
+* 深色主题（Nordic Emerald Slate · 松林青石）
 * 单页面移除深色主题 document.getElementsByTagName("html")[0].removeAttribute('class')
 */
 
-$font-color: rgba(#f8fafc, 0.88);
+$font-color: rgba(#eaf1f0, 0.88);
 
 /* 覆盖 element-plus 默认深色背景色与边框变量 */
 html.dark {
-  // element-plus 核心表面变量对齐深海蓝黑体系
-  --el-bg-color: var(--default-box-color);
-  --el-bg-color-page: var(--art-shell-bg);
-  --el-bg-color-overlay: #131c2e;
+  // element-plus 核心表面变量对齐松林青石深色体系
+  --el-bg-color: var(--art-surface-elev);
+  --el-bg-color-page: var(--default-bg-color);
+  --el-bg-color-overlay: var(--art-surface-elev);
   --el-fill-color-blank: transparent;
   --el-fill-color-light: var(--art-surface-subtle);
-  --el-fill-color-lighter: #131c2e;
-  --el-border-color: rgba(148, 163, 184, 0.16);
-  --el-border-color-light: rgba(148, 163, 184, 0.12);
-  --el-border-color-lighter: rgba(148, 163, 184, 0.09);
-  --el-text-color-primary: #f8fafc;
+  --el-fill-color-lighter: #1c2629;
+  --el-border-color: rgba(210, 240, 235, 0.12);
+  --el-border-color-light: rgba(210, 240, 235, 0.09);
+  --el-border-color-lighter: rgba(210, 240, 235, 0.065);
+  --el-text-color-primary: #eaf1f0;
   --el-text-color-regular: #{$font-color};
-  --el-text-color-secondary: #94a3b8;
-  --el-text-color-placeholder: #64748b;
+  --el-text-color-secondary: #98aba8;
+  --el-text-color-placeholder: #6e8380;
 
   // 富文本编辑器
-  --w-e-toolbar-bg-color: #131c2e;
-  --w-e-textarea-bg-color: #0b111e;
+  --w-e-toolbar-bg-color: #1c2629;
+  --w-e-textarea-bg-color: #171f21;
   --w-e-toolbar-color: var(--art-gray-600);
-  --w-e-toolbar-active-bg-color: #1f2b42;
+  --w-e-toolbar-active-bg-color: #273438;
   --w-e-toolbar-border-color: var(--default-border-dashed);
   --w-e-textarea-border-color: var(--default-border-dashed);
   --w-e-modal-button-border-color: var(--default-border-dashed);
-  --w-e-textarea-slight-bg-color: #0b111e;
-  --w-e-modal-button-bg-color: #0b111e;
+  --w-e-textarea-slight-bg-color: #171f21;
+  --w-e-modal-button-bg-color: #171f21;
   --w-e-toolbar-active-color: var(--art-gray-800);
 }
 

@@ -1,6 +1,6 @@
 # Frontend Overview
 
-Art Admin frontend is deeply customized from **[art-design-pro](https://www.artd.pro)** 3.0.2, featuring a bespoke **Cobalt Air desktop-app shell**, refined login/table/pagination/dialog styling, and production-grade seamless release update detection (`version.json` + stale chunk recovery).
+Art Admin frontend is deeply rebuilt from **[art-design-pro](https://www.artd.pro)** 3.0.2 into the **Obsidian Precision full-bleed hairline workspace**, featuring a live telemetry cockpit, frameless CRUD tables with on-demand filter chips, flush right drawers, and production-grade seamless release update detection (`version.json` + stale chunk recovery).
 
 ## Tech Stack
 
@@ -62,7 +62,8 @@ Art Admin uses **backend routing mode** — menus are driven by the `sys_menu` d
 
 ## Customizations & Seamless Release Updates
 
-- **Cobalt Air Desktop UI**: Unified light/dark design tokens, inset rounded window shell, compact `32px` CRUD controls, and clean right-aligned pagination.
+- **Nordic Emerald Slate Full-Bleed UI**: Auto light/dark tokens (`#171F21` Nordic Emerald Slate dark / `#FFFFFF` light with Aurora Teal accent), flat grouped sidebar navigation, `1px` hairline-divided full-bleed canvas, high-contrast primary actions, on-demand `+ Filter` chips, and flush right drawers.
+- **Live Engineering Cockpit**: Home dashboard wired directly to `/common/health/ready`, RBAC counts, daily Serilog request pulse, and Redis queue/lock telemetry.
 - **Zero-Refresh-Pain Releases**: Production builds emit an uncached `dist/version.json` manifest; stale browser tabs detect new deployments on tab focus or route transitions and reload seamlessly straight to the clicked menu/worktab, backed by `vite:preloadError` and `router.onError` chunk recovery.
 
 ## More Documentation

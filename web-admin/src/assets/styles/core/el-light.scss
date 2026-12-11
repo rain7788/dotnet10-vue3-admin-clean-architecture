@@ -1,12 +1,12 @@
 // https://github.com/element-plus/element-plus/blob/dev/packages/theme-chalk/src/common/var.scss
-// 自定义 Element 亮色主题（对齐 C1 Cobalt Air 与现代语义色板）
+// 自定义 Element 亮色主题（对齐 Nordic Emerald Slate 语义色板）
 
 @forward 'element-plus/theme-chalk/src/common/var.scss' with (
   $colors: (
     'white': #ffffff,
-    'black': #0f172a,
+    'black': #101718,
     'primary': (
-      'base': #2563eb
+      'base': #0d9488
     ),
     'success': (
       'base': #10b981
@@ -15,17 +15,17 @@
       'base': #f59e0b
     ),
     'danger': (
-      'base': #f43f5e
+      'base': #ef4444
     ),
     'error': (
-      'base': #f43f5e
+      'base': #ef4444
     )
   ),
   $messagebox: (
-    'border-radius': '14px'
+    'border-radius': '12px'
   ),
   $popover: (
-    'padding': '14px',
-    'border-radius': '12px'
+    'padding': '12px',
+    'border-radius': '10px'
   )
 );

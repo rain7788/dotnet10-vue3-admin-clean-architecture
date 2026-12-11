@@ -31,7 +31,7 @@ Traditional admin frameworks have redundant code, inconsistent styles, and many 
 
 ### Custom Modern Frontend
 
-The frontend is deeply customized from [art-design-pro](https://www.artd.pro/docs/zh/guide/introduce.html) with Vue 3 + Element Plus + TailwindCSS 4, featuring a **Cobalt Air desktop-style floating window shell**, refined CRUD table ergonomics, dynamic permission routing, and seamless release update detection.
+The frontend is deeply rebuilt from [art-design-pro](https://www.artd.pro/docs/zh/guide/introduce.html) with Vue 3 + Element Plus + TailwindCSS 4 into the **Obsidian Precision full-bleed hairline workspace** (auto light/dark), featuring a live telemetry cockpit, on-demand filter chips, dynamic permission routing, and seamless release update detection.
 
 > For underlying template conventions (layouts, i18n, base theme plumbing), see the [art-design-pro docs](https://www.artd.pro/docs/zh/)
 

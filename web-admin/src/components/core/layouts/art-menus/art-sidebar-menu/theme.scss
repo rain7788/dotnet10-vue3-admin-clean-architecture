@@ -1,23 +1,23 @@
 @use '@styles/core/mixin.scss' as *;
 
-// 菜单样式变量（C1 · macOS 干练胶囊比例）
-$menu-height: 38px;
-$menu-icon-size: 18px;
-$menu-font-size: 13.5px;
+// 菜单样式变量（Obsidian Precision · 紧凑精密比例）
+$menu-height: 34px;
+$menu-icon-size: 16px;
+$menu-font-size: 13px;
 $hover-bg-color: var(--art-hover-color);
-$popup-menu-height: 38px;
+$popup-menu-height: 34px;
 $popup-menu-padding: 6px;
-$popup-menu-margin: 4px;
-$popup-menu-radius: 9px;
+$popup-menu-margin: 3px;
+$popup-menu-radius: 7px;
 
 // 通用菜单项样式
 @mixin menu-item-base {
-  width: calc(100% - 16px);
-  margin-left: 8px;
-  border-radius: 9px;
+  width: calc(100% - 20px);
+  margin-left: 10px;
+  border-radius: 7px;
 
   .menu-icon {
-    margin-left: -6px;
+    margin-left: -4px;
   }
 }
 
@@ -29,11 +29,23 @@ $popup-menu-radius: 9px;
   }
 }
 
-// 通用选中样式
+// 通用选中样式（Obsidian 左侧 2.5px Indigo 极细指示条 + 高对比中性底）
 @mixin menu-active($color, $bg-color, $icon-color: var(--theme-color)) {
   .el-menu-item.is-active {
-    color: $color !important;
+    position: relative;
+    color: var(--art-gray-900) !important;
     background-color: $bg-color;
+
+    &::before {
+      position: absolute;
+      top: 7px;
+      bottom: 7px;
+      left: 0;
+      width: 2.5px;
+      content: '';
+      background: var(--theme-color);
+      border-radius: 99px;
+    }
 
     .menu-icon {
       .art-svg-icon {
@@ -121,7 +133,7 @@ $popup-menu-radius: 9px;
   .el-sub-menu__title,
   .el-menu-item {
     height: $menu-height !important;
-    margin-bottom: 4px;
+    margin-bottom: 2px;
     line-height: $menu-height !important;
 
     span {
@@ -253,6 +265,10 @@ $popup-menu-radius: 9px;
     // 选中的文字颜色跟图标颜色
     .el-menu-item.is-active {
       span,
+      .menu-name {
+        color: var(--art-gray-900) !important;
+      }
+
       .menu-icon .art-svg-icon {
         color: var(--theme-color) !important;
       }

@@ -74,19 +74,64 @@
           background: getMenuTheme.background
         }"
       >
-        <ArtLogo v-if="!isDualMenu" class="logo" />
+        <div v-if="!isDualMenu" class="brand-mark art-mono">A</div>
 
-        <p
+        <div
+          v-if="menuOpen"
+          class="brand-meta"
           :class="{ 'is-dual-menu-name': isDualMenu }"
-          :style="{
-            color: getMenuTheme.systemNameColor,
-            opacity: !menuOpen ? 0 : 1
-          }"
         >
-          {{ AppConfig.systemInfo.name }}
-        </p>
+          <p class="brand-title" :style="{ color: getMenuTheme.systemNameColor }">
+            {{ AppConfig.systemInfo.name }}
+          </p>
+          <span class="brand-ver art-mono">.NET 10 · v{{ appVersion }}</span>
+        </div>
       </div>
-      <ElScrollbar :style="scrollbarStyle">
+
+      <!-- 侧栏内置 ⌘K 命令面板入口 -->
+      <div v-if="useFlatGroupedNav" class="sidebar-cmd-wrap">
+        <button type="button" class="sidebar-cmd-btn" @click="openCommandPalette">
+          <span class="flex-c gap-2">
+            <ArtSvgIcon icon="ri:search-line" class="text-[13px]" />
+            <span>搜索或跳转…</span>
+          </span>
+          <span class="sidebar-cmd-kbd art-mono">{{ isWindows ? 'Ctrl K' : '⌘K' }}</span>
+        </button>
+      </div>
+
+      <!-- 展开态：Linear / Vercel 风格扁平分组导航（零折叠箭头、一键直达） -->
+      <ElScrollbar v-if="useFlatGroupedNav" class="obs-nav-scroll">
+        <nav class="obs-nav-groups" aria-label="主导航">
+          <div v-for="group in flatNavGroups" :key="group.key" class="obs-nav-group">
+            <div v-if="group.label" class="obs-nav-group-label">{{ group.label }}</div>
+            <div class="obs-nav-list">
+              <button
+                v-for="item in group.items"
+                :key="item.path || item.meta.title"
+                type="button"
+                class="obs-nav-item"
+                :class="{ 'is-active': isNavItemActive(item) }"
+                @click="handleFlatNavClick(item)"
+              >
+                <span class="obs-nav-item-left">
+                  <ArtSvgIcon
+                    :icon="item.meta.icon || 'ri:circle-line'"
+                    class="obs-nav-icon"
+                  />
+                  <span class="obs-nav-label">{{ formatMenuTitle(item.meta.title) }}</span>
+                </span>
+                <span v-if="item.meta.showTextBadge" class="obs-nav-badge art-mono">
+                  {{ item.meta.showTextBadge }}
+                </span>
+                <span v-else-if="item.meta.showBadge" class="obs-nav-dot" />
+              </button>
+            </div>
+          </div>
+        </nav>
+      </ElScrollbar>
+
+      <!-- 折叠态或双列菜单：保留 ElMenu 悬浮图标栏 -->
+      <ElScrollbar v-else :style="scrollbarStyle">
         <ElMenu
           :class="'el-menu-' + getMenuTheme.theme"
           :collapse="!menuOpen"
@@ -107,6 +152,11 @@
           />
         </ElMenu>
       </ElScrollbar>
+
+      <!-- 侧栏底部用户信息卡 -->
+      <div v-if="useFlatGroupedNav" class="obs-sidebar-footer">
+        <ArtUserMenu variant="sidebar" />
+      </div>
 
       <!-- 双列菜单右侧折叠按钮 -->
       <div class="dual-menu-collapse-btn" v-if="isDualMenu" @click="toggleMenuVisibility">
@@ -130,16 +180,26 @@
 
 <script setup lang="ts">
   import AppConfig from '@/config'
+  import type { AppRouteRecord } from '@/types/router'
   import { useSettingStore } from '@/store/modules/setting'
   import { MenuTypeEnum, MenuWidth } from '@/enums/appEnum'
   import { useMenuStore } from '@/store/modules/menu'
-  import { isIframe } from '@/utils/navigation'
-  import { handleMenuJump } from '@/utils/navigation'
+  import { isIframe, handleMenuJump } from '@/utils/navigation'
+  import { formatMenuTitle } from '@/utils/router'
   import SidebarSubmenu from './widget/SidebarSubmenu.vue'
+  import ArtUserMenu from '@/components/core/layouts/art-header-bar/widget/ArtUserMenu.vue'
   import { useCommon } from '@/hooks/core/useCommon'
+  import { mittBus } from '@/utils/sys'
   import { useWindowSize, useTimeoutFn } from '@vueuse/core'
 
   defineOptions({ name: 'ArtSidebarMenu' })
+
+  const isWindows = navigator.userAgent.includes('Windows')
+  const appVersion = import.meta.env.VITE_VERSION || '3.0.2'
+  const openCommandPalette = (event: MouseEvent) => {
+    ;(event.currentTarget as HTMLElement | null)?.blur()
+    mittBus.emit('openSearchDialog')
+  }
 
   const MOBILE_BREAKPOINT = 800
   const ANIMATION_DELAY = 350
@@ -170,6 +230,76 @@
     () => menuType.value === MenuTypeEnum.LEFT || menuType.value === MenuTypeEnum.TOP_LEFT
   )
   const isDualMenu = computed(() => menuType.value === MenuTypeEnum.DUAL_MENU)
+  const useFlatGroupedNav = computed(() => menuOpen.value && !isDualMenu.value)
+
+  interface FlatNavGroup {
+    key: string
+    label: string
+    items: AppRouteRecord[]
+  }
+
+  const isNavigableLeaf = (item: AppRouteRecord): boolean => {
+    return !!(
+      !item.meta?.isHide &&
+      ((item.path && item.path.trim()) || item.meta?.link || item.meta?.isIframe === true) &&
+      (item.component || item.meta?.link || item.meta?.isIframe === true)
+    )
+  }
+
+  const collectVisibleLeaves = (items: AppRouteRecord[]): AppRouteRecord[] => {
+    const leaves: AppRouteRecord[] = []
+    for (const item of items) {
+      if (item.meta?.isHide) continue
+      if (item.children && item.children.length > 0) {
+        const childLeaves = collectVisibleLeaves(item.children)
+        if (childLeaves.length > 0) {
+          leaves.push(...childLeaves)
+          continue
+        }
+      }
+      if (isNavigableLeaf(item)) {
+        leaves.push(item)
+      }
+    }
+    return leaves
+  }
+
+  const flatNavGroups = computed<FlatNavGroup[]>(() => {
+    const groups: FlatNavGroup[] = []
+    for (const top of menuList.value) {
+      if (top.meta?.isHide) continue
+      if (top.children && top.children.length > 0) {
+        const items = collectVisibleLeaves(top.children)
+        if (items.length > 0) {
+          groups.push({
+            key: top.path || top.meta.title,
+            label: formatMenuTitle(top.meta.title),
+            items
+          })
+          continue
+        }
+      }
+      if (isNavigableLeaf(top)) {
+        groups.push({
+          key: top.path || top.meta.title,
+          label: '',
+          items: [top]
+        })
+      }
+    }
+    return groups
+  })
+
+  const isNavItemActive = (item: AppRouteRecord): boolean => {
+    const target = item.path || ''
+    if (!target) return false
+    return routerPath.value === target
+  }
+
+  const handleFlatNavClick = (item: AppRouteRecord): void => {
+    handleMenuClose()
+    handleMenuJump(item)
+  }
 
   // 移动端屏幕判断（使用 computed 避免重复计算）
   const isMobileScreen = computed(() => width.value < MOBILE_BREAKPOINT)
@@ -208,12 +338,17 @@
     return currentMenu?.children ?? []
   })
 
-  // 双列菜单收起时的滚动条样式
+  // 双列菜单收起时的滚动条样式（留出顶部品牌区与 ⌘K 按钮空间）
   const scrollbarStyle = computed(() => {
     const isCollapsed = isDualMenu.value && !menuOpen.value
+    const hasCmdBar = menuOpen.value && !isDualMenu.value
     return {
       transform: isCollapsed ? 'translateY(-50px)' : 'translateY(0)',
-      height: isCollapsed ? 'calc(100% + 50px)' : 'calc(100% - 60px)',
+      height: isCollapsed
+        ? 'calc(100% + 50px)'
+        : hasCmdBar
+          ? 'calc(100% - 102px)'
+          : 'calc(100% - 56px)',
       transition: 'transform 0.3s ease'
     }
   })
@@ -341,6 +476,11 @@
   @use './theme';
 
   .layout-sidebar {
+    // 扁平分组态保持与配置一致的侧栏宽度
+    .menu-left-open {
+      width: v-bind(menuopenwidth);
+    }
+
     // 展开的宽度
     .el-menu:not(.el-menu--collapse) {
       width: v-bind(menuopenwidth);

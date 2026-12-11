@@ -1,6 +1,6 @@
 # Art Admin
 
-基于 Vue 3（深度定制自 art-design-pro 的 Cobalt Air 桌面级界面）与 .NET 10 + **Minimal API** 后端，采用清洁架构设计，提供完整的权限管理、用户认证、多端 API 路由与前端发版无感更新能力。
+基于 Vue 3（深度定制的 Obsidian Precision 精密极客工作台）与 .NET 10 + **Minimal API** 后端，采用清洁架构设计，提供完整的权限管理、用户认证、多端 API 路由与前端发版无感更新能力。
 
 ## 🌟 特性
 
@@ -27,7 +27,7 @@
 >
 > 演示环境已开启 **Demo 模式**，所有修改操作（新增、编辑、删除、修改密码等）会被拦截，不会实际写入数据库。
 >
-> 🎨 **前端架构说明**：管理端基于 [art-design-pro](https://www.artd.pro/) 深度定制视觉与交互体系（Cobalt Air 浮岛视窗、精简表格操作规范及发版无感热更新）。底层模板能力可参考 [art-design-pro 文档](https://www.artd.pro/)。
+> 🎨 **前端架构说明**：管理端基于 [art-design-pro](https://www.artd.pro/) 深度重构为 **Obsidian Precision** 全幅无框发丝线工作台（跟随系统深浅色、真实遥测总览指挥舱、按需筛选芯片、权限右侧抽屉及发版无感热更新）。底层模板能力可参考 [art-design-pro 文档](https://www.artd.pro/)。
 
 ### Demo 模式
 

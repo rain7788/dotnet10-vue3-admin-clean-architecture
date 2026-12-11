@@ -1,47 +1,131 @@
-<!-- 用户管理页面 -->
+<!-- 用户管理页面（Obsidian Precision · 全幅无框 + 按需筛选） -->
 <template>
-  <div class="user-page art-full-height">
-    <!-- 搜索栏 -->
-    <UserSearch v-model="searchForm" @search="handleSearch" @reset="handleResetSearch"></UserSearch>
+  <div class="user-page obs-list-page">
+    <header class="obs-list-head">
+      <div>
+        <h1 class="obs-list-title">用户管理</h1>
+        <p class="obs-list-sub">管理系统成员账号、角色授权与启用状态。</p>
+      </div>
+      <div class="flex-c gap-2">
+        <ElButton type="primary" @click="showDialog('add')" v-ripple v-auth="'system:user:add'">
+          <ArtSvgIcon icon="ri:add-line" class="mr-1 text-base" />
+          新增用户
+        </ElButton>
+      </div>
+    </header>
 
-    <ElCard class="art-table-card" shadow="never">
-      <!-- 表格头部 -->
-      <ArtTableHeader v-model:columns="columnChecks" :loading="loading" @refresh="refreshData">
-        <template #left>
-          <ElSpace wrap :size="12">
-            <ElButton type="primary" @click="showDialog('add')" v-ripple v-auth="'system:user:add'">
-              <ArtSvgIcon icon="ri:add-line" class="mr-1 text-base" />
-              新增用户
-            </ElButton>
-            <ElSegmented
-              v-if="segmentedOptions.length > 1"
-              v-model="quickStatus"
-              :options="segmentedOptions"
-              size="default"
-              @change="handleQuickStatusChange"
-            />
-          </ElSpace>
-        </template>
-      </ArtTableHeader>
+    <div class="obs-filter-bar">
+      <div class="obs-filter-left">
+        <ElInput
+          v-model.trim="searchForm.username"
+          placeholder="按用户名搜索…"
+          clearable
+          style="width: 220px"
+          @keyup.enter="applySearch"
+          @clear="applySearch"
+        >
+          <template #prefix>
+            <ArtSvgIcon icon="ri:search-line" class="text-sm text-g-500" />
+          </template>
+        </ElInput>
 
-      <!-- 表格 -->
-      <ArtTable
-        :loading="loading"
-        :data="data as Record<string, any>[]"
-        :columns="columns"
-        :pagination="pagination"
-        @pagination:size-change="handleSizeChange"
-        @pagination:current-change="handleCurrentChange"
-      />
+        <ElPopover
+          v-model:visible="filterPopoverVisible"
+          placement="bottom-start"
+          :width="260"
+          trigger="click"
+        >
+          <template #reference>
+            <button type="button" class="obs-filter-trigger">
+              <ArtSvgIcon icon="ri:add-line" class="text-sm" />
+              <span>筛选</span>
+            </button>
+          </template>
 
-      <!-- 用户弹窗 -->
-      <UserDialog
-        v-model:visible="dialogVisible"
-        :type="dialogType"
-        :user-data="currentUserData"
-        @success="refreshData"
-      />
-    </ElCard>
+          <div class="flex flex-col gap-3">
+            <div>
+              <div class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-g-500">
+                账号状态
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  v-for="opt in statusOptions"
+                  :key="opt.value"
+                  type="button"
+                  class="px-2.5 py-1 text-xs rounded-md border transition-colors cursor-pointer"
+                  :class="
+                    searchForm.status === opt.value
+                      ? 'border-theme bg-el-active-color text-theme font-medium'
+                      : 'border-[var(--art-card-border)] text-g-700 hover:bg-hover-color'
+                  "
+                  @click="pickStatus(opt.value)"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-g-500">
+                真实姓名
+              </div>
+              <ElInput
+                v-model.trim="realNameDraft"
+                placeholder="输入姓名后回车"
+                clearable
+                @keyup.enter="applyRealNameFilter"
+                @clear="clearRealNameFilter"
+              />
+            </div>
+
+            <div class="flex justify-end gap-2 pt-1 border-t border-[var(--art-card-border)]">
+              <ElButton size="small" @click="resetAllFilters">重置</ElButton>
+              <ElButton size="small" type="primary" @click="applyRealNameFilter">应用</ElButton>
+            </div>
+          </div>
+        </ElPopover>
+
+        <!-- 按需呈现的已选筛选芯片 -->
+        <span v-if="searchForm.status !== undefined" class="obs-filter-chip">
+          状态: {{ getEnumLabel(statusOptions, searchForm.status) }}
+          <button type="button" class="obs-filter-chip-close" @click="clearStatusFilter">×</button>
+        </span>
+        <span v-if="searchForm.realName" class="obs-filter-chip">
+          姓名: {{ searchForm.realName }}
+          <button type="button" class="obs-filter-chip-close" @click="clearRealNameFilter">×</button>
+        </span>
+      </div>
+
+      <div class="obs-filter-right">
+        <span class="art-mono text-xs text-g-500">共 {{ pagination.total || 0 }} 条</span>
+        <button
+          type="button"
+          class="obs-icon-refresh"
+          title="刷新列表"
+          @click="refreshData"
+        >
+          <ArtSvgIcon icon="ri:refresh-line" :class="loading ? 'animate-spin' : ''" />
+        </button>
+      </div>
+    </div>
+
+    <!-- 全幅无框表格 -->
+    <ArtTable
+      :loading="loading"
+      :data="data as Record<string, any>[]"
+      :columns="columns"
+      :pagination="pagination"
+      @pagination:size-change="handleSizeChange"
+      @pagination:current-change="handleCurrentChange"
+    />
+
+    <!-- 新增/编辑居中弹窗 -->
+    <UserDialog
+      v-model:visible="dialogVisible"
+      :type="dialogType"
+      :user-data="currentUserData"
+      @success="refreshData"
+    />
   </div>
 </template>
 
@@ -49,9 +133,8 @@
   import ArtButtonTable from '@/components/core/forms/art-button-table/index.vue'
   import { useTable } from '@/hooks/core/useTable'
   import { fetchGetUserList, fetchDeleteUser } from '@/api/system-manage'
-  import UserSearch from './modules/user-search.vue'
   import UserDialog from './modules/user-dialog.vue'
-  import { ElTag, ElMessageBox } from 'element-plus'
+  import { ElMessage, ElTag, ElMessageBox } from 'element-plus'
   import { DialogType } from '@/types'
   import { getEnumOptions, getEnumLabel, type EnumOption } from '@/utils/dict'
   import { useAuth } from '@/hooks/core/useAuth'
@@ -61,26 +144,20 @@
 
   const { hasAuth } = useAuth()
 
-  // 弹窗相关
   const dialogType = ref<DialogType>('add')
   const dialogVisible = ref(false)
   const currentUserData = ref<Api.SystemManage.UserListItem | undefined>(undefined)
 
-  // 搜索表单
+  const filterPopoverVisible = ref(false)
+  const realNameDraft = ref('')
+
   const searchForm = ref<Record<string, any>>({
     username: undefined,
     realName: undefined,
     status: undefined
   })
 
-  // 状态枚举选项（从字典加载）
   const statusOptions = ref<EnumOption[]>([])
-  const quickStatus = ref<string | number>('all')
-
-  const segmentedOptions = computed(() => [
-    { label: '全部', value: 'all' },
-    ...statusOptions.value.map((opt) => ({ label: opt.label, value: opt.value }))
-  ])
 
   const getUserStatusConfig = (status: number) => {
     const label = getEnumLabel(statusOptions.value, status)
@@ -93,7 +170,6 @@
 
   const {
     columns,
-    columnChecks,
     data,
     loading,
     pagination,
@@ -110,22 +186,31 @@
         ...searchForm.value
       },
       columnsFactory: () => [
-        { type: 'index', width: 60, label: '序号' },
         {
           prop: 'username',
-          label: '用户名',
-          minWidth: 130,
-          formatter: (row: Api.SystemManage.UserListItem) =>
-            h('span', { class: 'art-mono font-medium text-g-900' }, row.username)
-        },
-        {
-          prop: 'realName',
-          label: '姓名',
-          minWidth: 120
+          label: '成员',
+          minWidth: 190,
+          formatter: (row: Api.SystemManage.UserListItem) => {
+            const initial = (row.realName || row.username || 'U').slice(0, 1).toUpperCase()
+            return h('div', { class: 'flex items-center gap-2.5' }, [
+              h(
+                'div',
+                {
+                  class:
+                    'size-7.5 rounded-full border border-[var(--art-card-border)] bg-[var(--art-surface-subtle)] flex items-center justify-center text-xs font-semibold text-g-700 shrink-0'
+                },
+                initial
+              ),
+              h('div', { class: 'min-w-0' }, [
+                h('div', { class: 'font-medium text-g-900 leading-tight truncate' }, row.realName || row.username),
+                h('div', { class: 'art-mono text-[11.5px] text-g-500 leading-tight mt-0.5' }, `@${row.username}`)
+              ])
+            ])
+          }
         },
         {
           prop: 'roles',
-          label: '角色',
+          label: '角色权限',
           minWidth: 160,
           formatter: (row: Api.SystemManage.UserListItem) => {
             if (!row.roleNames || row.roleNames.length === 0) {
@@ -177,7 +262,8 @@
         {
           prop: 'operation',
           label: '操作',
-          width: 116,
+          width: 112,
+          align: 'right',
           fixed: 'right',
           formatter: (row: Api.SystemManage.UserListItem) => {
             const buttons = []
@@ -197,29 +283,52 @@
                 })
               )
             }
-            return h('div', buttons)
+            return h('div', { class: 'flex justify-end' }, buttons)
           }
         }
       ]
     }
   })
 
-  const handleSearch = (params: Record<string, any>) => {
-    quickStatus.value = params.status ?? 'all'
-    Object.assign(searchParams, params)
+  const applySearch = () => {
+    Object.assign(searchParams, {
+      username: searchForm.value.username || undefined,
+      realName: searchForm.value.realName || undefined,
+      status: searchForm.value.status
+    })
     getData()
   }
 
-  const handleResetSearch = () => {
-    quickStatus.value = 'all'
+  const pickStatus = (val: string | number) => {
+    searchForm.value.status = searchForm.value.status === val ? undefined : Number(val)
+    filterPopoverVisible.value = false
+    applySearch()
+  }
+
+  const clearStatusFilter = () => {
+    searchForm.value.status = undefined
+    applySearch()
+  }
+
+  const applyRealNameFilter = () => {
+    searchForm.value.realName = realNameDraft.value || undefined
+    filterPopoverVisible.value = false
+    applySearch()
+  }
+
+  const clearRealNameFilter = () => {
+    realNameDraft.value = ''
+    searchForm.value.realName = undefined
+    applySearch()
+  }
+
+  const resetAllFilters = () => {
+    realNameDraft.value = ''
+    searchForm.value.username = undefined
+    searchForm.value.realName = undefined
+    searchForm.value.status = undefined
+    filterPopoverVisible.value = false
     resetSearchParams()
-  }
-
-  const handleQuickStatusChange = (val: string | number) => {
-    const nextStatus = val === 'all' ? undefined : Number(val)
-    searchForm.value.status = nextStatus
-    Object.assign(searchParams, { ...searchForm.value, status: nextStatus })
-    getData()
   }
 
   const showDialog = (type: DialogType, row?: Api.SystemManage.UserListItem): void => {

@@ -1,53 +1,119 @@
-<!-- 角色管理页面 -->
+<!-- 角色管理页面（Obsidian Precision · 全幅无框 + 按需筛选 + 权限右侧抽屉） -->
 <template>
-  <div class="art-full-height">
-    <RoleSearch
-      v-show="showSearchBar"
-      v-model="searchForm"
-      @search="handleSearch"
-      @reset="handleResetSearch"
+  <div class="role-page obs-list-page">
+    <header class="obs-list-head">
+      <div>
+        <h1 class="obs-list-title">角色管理</h1>
+        <p class="obs-list-sub">配置角色分组与细粒度菜单/按钮权限（权限配置从右侧抽屉展开）。</p>
+      </div>
+      <div class="flex-c gap-2">
+        <ElButton type="primary" @click="showDialog('add')" v-ripple v-auth="'system:role:add'">
+          <ArtSvgIcon icon="ri:add-line" class="mr-1 text-base" />
+          新增角色
+        </ElButton>
+      </div>
+    </header>
+
+    <div class="obs-filter-bar">
+      <div class="obs-filter-left">
+        <ElInput
+          v-model.trim="searchForm.name"
+          placeholder="按角色名称搜索…"
+          clearable
+          style="width: 220px"
+          @keyup.enter="applySearch"
+          @clear="applySearch"
+        >
+          <template #prefix>
+            <ArtSvgIcon icon="ri:search-line" class="text-sm text-g-500" />
+          </template>
+        </ElInput>
+
+        <ElPopover
+          v-model:visible="filterPopoverVisible"
+          placement="bottom-start"
+          :width="260"
+          trigger="click"
+        >
+          <template #reference>
+            <button type="button" class="obs-filter-trigger">
+              <ArtSvgIcon icon="ri:add-line" class="text-sm" />
+              <span>筛选</span>
+            </button>
+          </template>
+
+          <div class="flex flex-col gap-3">
+            <div>
+              <div class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-g-500">
+                角色状态
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  v-for="opt in statusOptions"
+                  :key="opt.value"
+                  type="button"
+                  class="px-2.5 py-1 text-xs rounded-md border transition-colors cursor-pointer"
+                  :class="
+                    searchForm.status === opt.value
+                      ? 'border-theme bg-el-active-color text-theme font-medium'
+                      : 'border-[var(--art-card-border)] text-g-700 hover:bg-hover-color'
+                  "
+                  @click="pickStatus(opt.value)"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <div class="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-g-500">
+                角色编码
+              </div>
+              <ElInput
+                v-model.trim="codeDraft"
+                placeholder="如：ADMIN"
+                clearable
+                @keyup.enter="applyCodeFilter"
+                @clear="clearCodeFilter"
+              />
+            </div>
+
+            <div class="flex justify-end gap-2 pt-1 border-t border-[var(--art-card-border)]">
+              <ElButton size="small" @click="resetAllFilters">重置</ElButton>
+              <ElButton size="small" type="primary" @click="applyCodeFilter">应用</ElButton>
+            </div>
+          </div>
+        </ElPopover>
+
+        <span v-if="searchForm.status !== undefined" class="obs-filter-chip">
+          状态: {{ getEnumLabel(statusOptions, searchForm.status) }}
+          <button type="button" class="obs-filter-chip-close" @click="clearStatusFilter">×</button>
+        </span>
+        <span v-if="searchForm.code" class="obs-filter-chip">
+          编码: {{ searchForm.code }}
+          <button type="button" class="obs-filter-chip-close" @click="clearCodeFilter">×</button>
+        </span>
+      </div>
+
+      <div class="obs-filter-right">
+        <span class="art-mono text-xs text-g-500">共 {{ pagination.total || 0 }} 条</span>
+        <button type="button" class="obs-icon-refresh" title="刷新列表" @click="refreshData">
+          <ArtSvgIcon icon="ri:refresh-line" :class="loading ? 'animate-spin' : ''" />
+        </button>
+      </div>
+    </div>
+
+    <!-- 全幅无框表格 -->
+    <ArtTable
+      :loading="loading"
+      :data="data"
+      :columns="columns"
+      :pagination="pagination"
+      @pagination:size-change="handleSizeChange"
+      @pagination:current-change="handleCurrentChange"
     />
 
-    <ElCard
-      class="art-table-card"
-      shadow="never"
-      :style="{ 'margin-top': showSearchBar ? '12px' : '0' }"
-    >
-      <ArtTableHeader
-        v-model:columns="columnChecks"
-        v-model:showSearchBar="showSearchBar"
-        :loading="loading"
-        @refresh="refreshData"
-      >
-        <template #left>
-          <ElSpace wrap :size="12">
-            <ElButton type="primary" @click="showDialog('add')" v-ripple v-auth="'system:role:add'">
-              <ArtSvgIcon icon="ri:add-line" class="mr-1 text-base" />
-              新增角色
-            </ElButton>
-            <ElSegmented
-              v-if="segmentedOptions.length > 1"
-              v-model="quickStatus"
-              :options="segmentedOptions"
-              size="default"
-              @change="handleQuickStatusChange"
-            />
-          </ElSpace>
-        </template>
-      </ArtTableHeader>
-
-      <!-- 表格 -->
-      <ArtTable
-        :loading="loading"
-        :data="data"
-        :columns="columns"
-        :pagination="pagination"
-        @pagination:size-change="handleSizeChange"
-        @pagination:current-change="handleCurrentChange"
-      />
-    </ElCard>
-
-    <!-- 角色编辑弹窗 -->
+    <!-- 角色新增/编辑居中弹窗 -->
     <RoleEditDialog
       v-model="dialogVisible"
       :dialog-type="dialogType"
@@ -55,7 +121,7 @@
       @success="refreshData"
     />
 
-    <!-- 菜单权限弹窗 -->
+    <!-- 菜单权限右侧全高抽屉 -->
     <RolePermissionDialog
       v-model="permissionDialog"
       :role-data="currentRoleData"
@@ -69,31 +135,23 @@
   import { useTable } from '@/hooks/core/useTable'
   import { fetchGetRoleList, fetchDeleteRole } from '@/api/system-manage'
   import ArtButtonMore from '@/components/core/forms/art-button-more/index.vue'
-  import RoleSearch from './modules/role-search.vue'
   import RoleEditDialog from './modules/role-edit-dialog.vue'
   import RolePermissionDialog from './modules/role-permission-dialog.vue'
-  import { ElTag, ElMessageBox } from 'element-plus'
+  import { ElMessage, ElTag, ElMessageBox } from 'element-plus'
   import { getEnumLabel, getEnumOptions, type EnumOption } from '@/utils/dict'
   import { formatDateTime } from '@/utils/format'
 
   defineOptions({ name: 'Role' })
 
   const statusOptions = ref<EnumOption[]>([])
-  const quickStatus = ref<string | number>('all')
-
-  const segmentedOptions = computed(() => [
-    { label: '全部', value: 'all' },
-    ...statusOptions.value.map((opt) => ({ label: opt.label, value: opt.value }))
-  ])
+  const filterPopoverVisible = ref(false)
+  const codeDraft = ref('')
 
   const searchForm = ref<Record<string, any>>({
     name: undefined,
     code: undefined,
     status: undefined
   })
-
-  // 与用户、菜单、日志管理页面保持一致，默认展示搜索栏
-  const showSearchBar = ref(true)
 
   const dialogVisible = ref(false)
   const permissionDialog = ref(false)
@@ -110,7 +168,6 @@
 
   const {
     columns,
-    columnChecks,
     data: tableData,
     loading,
     pagination,
@@ -128,26 +185,23 @@
       },
       columnsFactory: () => [
         {
-          type: 'index',
-          label: '序号',
-          width: 70
-        },
-        {
           prop: 'name',
           label: '角色名称',
-          minWidth: 130
+          minWidth: 150,
+          formatter: (row: Api.SystemManage.RoleListItem) =>
+            h('span', { class: 'font-medium text-g-900' }, row.name)
         },
         {
           prop: 'code',
           label: '角色编码',
-          minWidth: 140,
+          minWidth: 150,
           formatter: (row: Api.SystemManage.RoleListItem) =>
             h('span', { class: 'art-mono text-xs text-g-700' }, row.code)
         },
         {
           prop: 'description',
           label: '角色描述',
-          minWidth: 160,
+          minWidth: 200,
           showOverflowTooltip: true
         },
         {
@@ -170,16 +224,17 @@
         {
           prop: 'operation',
           label: '操作',
-          width: 80,
+          width: 84,
+          align: 'right',
           fixed: 'right',
           formatter: (row: Api.SystemManage.RoleListItem) =>
-            h('div', [
+            h('div', { class: 'flex justify-end' }, [
               h(ArtButtonMore, {
                 list: [
                   {
                     key: 'permission',
                     label: '菜单权限',
-                    icon: 'ri:user-3-line',
+                    icon: 'ri:shield-keyhole-line',
                     auth: 'system:role:edit'
                   },
                   {
@@ -192,7 +247,7 @@
                     key: 'delete',
                     label: '删除角色',
                     icon: 'ri:delete-bin-4-line',
-                    color: '#f43f5e',
+                    color: '#ef4444',
                     auth: 'system:role:delete'
                   }
                 ],
@@ -207,28 +262,51 @@
   const data = computed(() => tableData.value as Record<string, any>[])
   const dialogType = ref<'add' | 'edit'>('add')
 
+  const applySearch = () => {
+    Object.assign(searchParams, {
+      name: searchForm.value.name || undefined,
+      code: searchForm.value.code || undefined,
+      status: searchForm.value.status
+    })
+    getData()
+  }
+
+  const pickStatus = (val: string | number) => {
+    searchForm.value.status = searchForm.value.status === val ? undefined : Number(val)
+    filterPopoverVisible.value = false
+    applySearch()
+  }
+
+  const clearStatusFilter = () => {
+    searchForm.value.status = undefined
+    applySearch()
+  }
+
+  const applyCodeFilter = () => {
+    searchForm.value.code = codeDraft.value || undefined
+    filterPopoverVisible.value = false
+    applySearch()
+  }
+
+  const clearCodeFilter = () => {
+    codeDraft.value = ''
+    searchForm.value.code = undefined
+    applySearch()
+  }
+
+  const resetAllFilters = () => {
+    codeDraft.value = ''
+    searchForm.value.name = undefined
+    searchForm.value.code = undefined
+    searchForm.value.status = undefined
+    filterPopoverVisible.value = false
+    resetSearchParams()
+  }
+
   const showDialog = (type: 'add' | 'edit', row?: Api.SystemManage.RoleListItem) => {
     dialogVisible.value = true
     dialogType.value = type
     currentRoleData.value = row
-  }
-
-  const handleSearch = (params: Record<string, any>) => {
-    quickStatus.value = params.status ?? 'all'
-    Object.assign(searchParams, params)
-    getData()
-  }
-
-  const handleResetSearch = () => {
-    quickStatus.value = 'all'
-    resetSearchParams()
-  }
-
-  const handleQuickStatusChange = (val: string | number) => {
-    const nextStatus = val === 'all' ? undefined : Number(val)
-    searchForm.value.status = nextStatus
-    Object.assign(searchParams, { ...searchForm.value, status: nextStatus })
-    getData()
   }
 
   const buttonMoreClick = (item: ButtonMoreItem, row: Api.SystemManage.RoleListItem) => {

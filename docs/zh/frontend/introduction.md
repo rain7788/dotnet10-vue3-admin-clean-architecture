@@ -1,6 +1,6 @@
 # 前端概述
 
-Art Admin 前端基于 **[art-design-pro](https://www.artd.pro)** 3.0.2 深度定制，围绕 **Cobalt Air 桌面级浮岛视窗**重构了登录页、侧栏壳体、表格/分页/弹窗视觉规范，并内置了生产发版无感检测（`version.json`）与动态 Chunk 失效直达重载机制。
+Art Admin 前端基于 **[art-design-pro](https://www.artd.pro)** 3.0.2 深度重构，围绕 **Obsidian Precision 全幅无框发丝线工作台**重塑了总览指挥舱、系统管理 CRUD 与分布式能力实验室，并内置了生产发版无感检测（`version.json`）与动态 Chunk 失效直达重载机制。
 
 ## 技术栈
 
@@ -71,7 +71,8 @@ Art Admin 使用**后端路由模式**——菜单由 `sys_menu` 表驱动，**�
 
 ## 定制增强与发版保护
 
-- **Cobalt Air 桌面级视觉**：浅/深双色主题、独立圆角浮岛画布、统一 `32px` 紧凑操作控件与右对齐极简分页。
+- **松林青石全幅视觉（Nordic Emerald Slate）**：跟随系统深浅色（暗色松林青石 `#171F21` / 亮色 `#FFFFFF` + 极光翡翠青强调色）、扁平分组侧栏、`1px` 发丝线直分全幅画布、高对比主操作、按需 `+ 筛选` 芯片与右侧贴边抽屉。
+- **真实遥测指挥舱**：首页直连 `/common/health/ready`、RBAC 统计、Serilog 当日接口脉搏与 Redis 队列/锁状态。
 - **发版无感更新**：生产构建自动生成 `dist/version.json`（Nginx 禁缓存），未刷新页面的旧标签页在切回前台或下次点击菜单时无缝重载到新版本并直达目标路由，配合 `vite:preloadError` / `router.onError` 兜底消除发版后旧 Chunk 404 问题。
 
 ## 更多文档

@@ -1,57 +1,70 @@
-<!-- 菜单管理页面 -->
+<!-- 菜单管理页面（Obsidian Precision · 全幅无框树形路由表） -->
 <template>
-  <div class="menu-page art-full-height">
-    <!-- 搜索栏 -->
-    <ArtSearchBar
-      v-model="formFilters"
-      :items="formItems"
-      :showExpand="false"
-      @reset="handleReset"
-      @search="handleSearch"
+  <div class="menu-page obs-list-page">
+    <header class="obs-list-head">
+      <div>
+        <h1 class="obs-list-title">菜单管理</h1>
+        <p class="obs-list-sub">后端驱动的动态菜单树与按钮权限标识管理（sys_menu / sys_permission）。</p>
+      </div>
+      <div class="flex-c gap-2">
+        <ElButton @click="toggleExpand">
+          <ArtSvgIcon
+            :icon="isExpanded ? 'ri:collapse-vertical-line' : 'ri:expand-vertical-line'"
+            class="mr-1 text-sm"
+          />
+          {{ isExpanded ? '收起全部' : '展开全部' }}
+        </ElButton>
+        <ElButton type="primary" v-auth="'system:menu:add'" @click="handleAddMenu" v-ripple>
+          <ArtSvgIcon icon="ri:add-line" class="mr-1 text-base" />
+          添加菜单
+        </ElButton>
+      </div>
+    </header>
+
+    <div class="obs-filter-bar">
+      <div class="obs-filter-left">
+        <ElInput
+          v-model.trim="keyword"
+          placeholder="按菜单名称、路由或权限标识筛选…"
+          clearable
+          style="width: 260px"
+        >
+          <template #prefix>
+            <ArtSvgIcon icon="ri:search-line" class="text-sm text-g-500" />
+          </template>
+        </ElInput>
+      </div>
+
+      <div class="obs-filter-right">
+        <span class="art-mono text-xs text-g-500">
+          {{ filteredTableData.length }} 个顶级分组
+        </span>
+        <button type="button" class="obs-icon-refresh" title="刷新菜单树" @click="getMenuList">
+          <ArtSvgIcon icon="ri:refresh-line" :class="loading ? 'animate-spin' : ''" />
+        </button>
+      </div>
+    </div>
+
+    <ArtTable
+      ref="tableRef"
+      rowKey="id"
+      :loading="loading"
+      :columns="columns"
+      :data="filteredTableData"
+      :stripe="false"
+      :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
+      :default-expand-all="false"
     />
 
-    <ElCard class="art-table-card" shadow="never">
-      <!-- 表格头部 -->
-      <ArtTableHeader
-        :showZebra="false"
-        :loading="loading"
-        v-model:columns="columnChecks"
-        @refresh="handleRefresh"
-      >
-        <template #left>
-          <ElSpace wrap>
-            <ElButton type="primary" v-auth="'system:menu:add'" @click="handleAddMenu" v-ripple>
-              <ArtSvgIcon icon="ri:add-line" class="mr-1 text-base" />
-              添加菜单
-            </ElButton>
-            <ElButton @click="toggleExpand" v-ripple>
-              {{ isExpanded ? '收起全部' : '展开全部' }}
-            </ElButton>
-          </ElSpace>
-        </template>
-      </ArtTableHeader>
-
-      <ArtTable
-        ref="tableRef"
-        rowKey="id"
-        :loading="loading"
-        :columns="columns"
-        :data="filteredTableData"
-        :stripe="false"
-        :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
-        :default-expand-all="false"
-      />
-
-      <!-- 菜单弹窗 -->
-      <MenuDialog
-        v-model:visible="dialogVisible"
-        :type="dialogType"
-        :editData="editData"
-        :parentMenu="currentParentMenu"
-        :lockType="lockMenuType"
-        @success="getMenuList"
-      />
-    </ElCard>
+    <!-- 新增/编辑居中弹窗 -->
+    <MenuDialog
+      v-model:visible="dialogVisible"
+      :type="dialogType"
+      :editData="editData"
+      :parentMenu="currentParentMenu"
+      :lockType="lockMenuType"
+      @success="getMenuList"
+    />
   </div>
 </template>
 
@@ -61,48 +74,25 @@
   import { useAuth } from '@/hooks/core/useAuth'
   import MenuDialog from './modules/menu-dialog.vue'
   import { fetchGetMenuTree, fetchDeleteMenu, fetchDeletePermission } from '@/api/system-manage'
-  import { ElTag, ElMessageBox } from 'element-plus'
+  import { ElMessage, ElTag, ElMessageBox } from 'element-plus'
   import { formatDateTime } from '@/utils/format'
 
   defineOptions({ name: 'Menus' })
 
   const { hasAuth } = useAuth()
 
-  // 状态管理
   const loading = ref(false)
   const isExpanded = ref(false)
   const tableRef = ref()
+  const keyword = ref('')
 
-  // 弹窗相关
   const dialogVisible = ref(false)
   const dialogType = ref<'menu' | 'button'>('menu')
   const editData = ref<any>(null)
   const currentParentMenu = ref<any>(null)
   const lockMenuType = ref(false)
 
-  // 搜索相关
-  const initialSearchState = {
-    name: '',
-    route: ''
-  }
-
-  const formFilters = reactive({ ...initialSearchState })
-  const appliedFilters = reactive({ ...initialSearchState })
-
-  const formItems = computed(() => [
-    {
-      label: '菜单名称',
-      key: 'name',
-      type: 'input',
-      props: { clearable: true, placeholder: '请输入菜单名称' }
-    },
-    {
-      label: '路由地址',
-      key: 'route',
-      type: 'input',
-      props: { clearable: true, placeholder: '请输入路由地址' }
-    }
-  ])
+  const tableData = ref<any[]>([])
 
   onMounted(() => {
     getMenuList()
@@ -135,25 +125,26 @@
     return row.type || '菜单'
   }
 
-  // 表格列配置
-  const { columnChecks, columns } = useTableColumns(() => [
+  const { columns } = useTableColumns(() => [
     {
       prop: 'name',
       label: '菜单名称',
-      minWidth: 150
+      minWidth: 180,
+      formatter: (row: any) =>
+        h('span', { class: row.isPermission ? 'text-g-700' : 'font-medium text-g-900' }, row.name)
     },
     {
       prop: 'type',
-      label: '菜单类型',
-      width: 96,
+      label: '类型',
+      width: 90,
       formatter: (row: any) => {
         return h(ElTag, { size: 'small', type: getMenuTypeTag(row) }, () => getMenuTypeText(row))
       }
     },
     {
       prop: 'path',
-      label: '路由',
-      minWidth: 160,
+      label: '路由地址',
+      minWidth: 180,
       formatter: (row: any) => {
         if (row.isPermission) return ''
         const routeText = row.link || row.path || ''
@@ -163,18 +154,18 @@
     {
       prop: 'permissions',
       label: '权限标识',
-      minWidth: 160,
+      minWidth: 180,
       formatter: (row: any) => {
         if (row.isPermission) {
           return h('span', { class: 'art-mono text-xs text-g-700' }, row.code || '')
         }
         if (!row.permissions?.length) return ''
-        return h('span', { class: 'text-xs text-g-500' }, `${row.permissions.length} 个权限标识`)
+        return h('span', { class: 'art-mono text-xs text-g-500' }, `${row.permissions.length} 项权限`)
       }
     },
     {
       prop: 'updatedTime',
-      label: '编辑时间',
+      label: '更新时间',
       width: 165,
       formatter: (row: any) =>
         h(
@@ -185,7 +176,7 @@
     },
     {
       prop: 'isVisible',
-      label: '状态',
+      label: '可见性',
       width: 88,
       formatter: (row: any) => {
         if (row.isPermission) return ''
@@ -197,10 +188,9 @@
     {
       prop: 'operation',
       label: '操作',
-      width: 160,
+      width: 140,
       align: 'right',
       formatter: (row: any) => {
-        const buttonStyle = { style: 'text-align: right' }
         const buttons = []
 
         if (row.isPermission) {
@@ -220,7 +210,7 @@
               })
             )
           }
-          return h('div', buttonStyle, buttons)
+          return h('div', { class: 'flex justify-end' }, buttons)
         }
 
         if (hasAuth('system:menu:add')) {
@@ -248,27 +238,10 @@
             })
           )
         }
-        return h('div', buttonStyle, buttons)
+        return h('div', { class: 'flex justify-end' }, buttons)
       }
     }
   ])
-
-  const tableData = ref<any[]>([])
-
-  const handleReset = (): void => {
-    Object.assign(formFilters, { ...initialSearchState })
-    Object.assign(appliedFilters, { ...initialSearchState })
-    getMenuList()
-  }
-
-  const handleSearch = (): void => {
-    Object.assign(appliedFilters, { ...formFilters })
-    getMenuList()
-  }
-
-  const handleRefresh = (): void => {
-    getMenuList()
-  }
 
   const deepClone = <T,>(obj: T): T => {
     if (obj === null || typeof obj !== 'object') return obj
@@ -311,15 +284,15 @@
   }
 
   const searchMenu = (items: any[]): any[] => {
-    const results: any[] = []
+    const q = keyword.value.toLowerCase().trim()
+    if (!q) return deepClone(items)
 
+    const results: any[] = []
     for (const item of items) {
-      const searchName = appliedFilters.name?.toLowerCase().trim() || ''
-      const searchRoute = appliedFilters.route?.toLowerCase().trim() || ''
-      const menuTitle = (item.name || '').toLowerCase()
-      const menuPath = (item.path || '').toLowerCase()
-      const nameMatch = !searchName || menuTitle.includes(searchName)
-      const routeMatch = !searchRoute || menuPath.includes(searchRoute)
+      const selfMatch =
+        (item.name || '').toLowerCase().includes(q) ||
+        (item.path || '').toLowerCase().includes(q) ||
+        (item.code || '').toLowerCase().includes(q)
 
       if (item.children?.length) {
         const matchedChildren = searchMenu(item.children)
@@ -331,7 +304,7 @@
         }
       }
 
-      if (nameMatch && routeMatch) {
+      if (selfMatch) {
         results.push(deepClone(item))
       }
     }

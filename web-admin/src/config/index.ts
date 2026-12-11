@@ -85,24 +85,24 @@ const appConfig: SystemConfig = {
       theme: MenuThemeEnum.DESIGN,
       background: 'var(--art-shell-bg)',
       systemNameColor: 'var(--art-gray-900)',
-      iconColor: '#64748B',
-      textColor: '#334155',
+      iconColor: '#6E8380',
+      textColor: '#425250',
       img: configImages.menuStyles.design
     },
     {
       theme: MenuThemeEnum.DARK,
-      background: '#0E1525',
-      systemNameColor: '#E2E8F0',
-      iconColor: '#94A3B8',
-      textColor: '#CBD5E1',
+      background: '#121819',
+      systemNameColor: '#EAF1F0',
+      iconColor: '#6E8380',
+      textColor: '#98ABA8',
       img: configImages.menuStyles.dark
     },
     {
       theme: MenuThemeEnum.LIGHT,
       background: '#FFFFFF',
       systemNameColor: 'var(--art-gray-900)',
-      iconColor: '#64748B',
-      textColor: '#334155',
+      iconColor: '#6E8380',
+      textColor: '#425250',
       img: configImages.menuStyles.light
     }
   ],
@@ -111,20 +111,20 @@ const appConfig: SystemConfig = {
     {
       theme: MenuThemeEnum.DARK,
       background: 'var(--art-shell-bg)',
-      systemNameColor: '#F1F5F9',
-      iconColor: '#94A3B8',
-      textColor: 'rgba(241, 245, 249, 0.78)'
+      systemNameColor: '#EAF1F0',
+      iconColor: '#6E8380',
+      textColor: '#98ABA8'
     }
   ],
-  // 系统主色（默认 Precision Cobalt，与官网视觉体系保持一致）
+  // 系统强调色（默认松林青石 · 极光翡翠青，暗色自动提亮为 #2DD4BF）
   systemMainColor: [
-    '#2563EB',
-    '#0284C7',
-    '#6366F1',
+    '#0D9488',
+    '#2DD4BF',
     '#10B981',
-    '#0EA5E9',
-    '#F59E0B',
-    '#EC4899'
+    '#6366F1',
+    '#3B82F6',
+    '#D4A76A',
+    '#F59E0B'
   ] as const,
   // 快速入口配置
   fastEnter: fastEnterConfig,

@@ -72,8 +72,8 @@
               textColor="var(--art-gray-700)"
               :successText="$t('login.sliderSuccessText')"
               progressBarBg="var(--main-color)"
-              :background="isDark ? '#151F33' : '#F4F7FB'"
-              handlerBg="var(--default-box-color)"
+              :background="isDark ? '#121217' : '#F4F4F5'"
+              handlerBg="var(--art-surface-elev)"
             />
           </div>
           <p
@@ -241,15 +241,15 @@
 
   .login-ambient-glow {
     position: absolute;
-    top: -140px;
+    top: -150px;
     left: 50%;
     width: 680px;
-    height: 360px;
+    height: 320px;
     pointer-events: none;
     background: radial-gradient(
       circle,
-      rgba(37, 99, 235, 0.16) 0%,
-      rgba(6, 182, 212, 0.08) 52%,
+      rgba(99, 102, 241, 0.16) 0%,
+      rgba(79, 70, 229, 0.06) 52%,
       transparent 75%
     );
     filter: blur(48px);
@@ -258,11 +258,11 @@
 
   .login-app-card {
     padding: 36px 34px 28px;
-    background-color: var(--default-box-color);
-    border: 1px solid var(--art-card-border);
-    border-radius: 18px;
-    box-shadow: var(--art-window-shadow);
-    animation: loginCardIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    background-color: var(--art-surface-elev);
+    border: 1px solid var(--default-border-dashed);
+    border-radius: 14px;
+    box-shadow: var(--art-popover-shadow);
+    animation: loginCardIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 
     @media (width <= 480px) {
       padding: 28px 22px 24px;

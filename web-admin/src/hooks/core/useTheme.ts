@@ -39,6 +39,14 @@ import { getDarkColor, getLightColor, setElementThemeColor } from '@/utils/ui'
 import { usePreferredDark } from '@vueuse/core'
 import { watch } from 'vue'
 
+// 默认松林青石主题在暗色模式下自动切换为高可视度的极光翡翠青 (#2DD4BF)
+const resolveAdaptiveThemeColor = (color: string, isDark: boolean): string => {
+  if (isDark && color?.toUpperCase() === '#0D9488') {
+    return '#2DD4BF'
+  }
+  return color
+}
+
 export function useTheme() {
   const settingStore = useSettingStore()
 
@@ -76,8 +84,9 @@ export function useTheme() {
       el.setAttribute('class', currentTheme.className)
     }
 
-    // 设置按钮颜色加深或变浅
-    const primary = settingStore.systemThemeColor
+    // 设置按钮颜色加深或变浅（松林青石默认强调色按明暗自动适配）
+    const primary = resolveAdaptiveThemeColor(settingStore.systemThemeColor, isDark)
+    setElementThemeColor(primary)
 
     for (let i = 1; i <= 9; i++) {
       document.documentElement.style.setProperty(
@@ -126,15 +135,25 @@ export function useTheme() {
 /**
  * 初始化主题系统
  */
-const LEGACY_DEFAULT_THEME_COLOR = '#5D87FF'
+const LEGACY_DEFAULT_THEME_COLORS = ['#5D87FF', '#2563EB', '#6366F1', '#4F46E5']
+const OBSIDIAN_MIGRATION_KEY = 'art-obsidian-precision-v1'
 
 export function initializeTheme() {
   const settingStore = useSettingStore()
   const prefersDark = usePreferredDark()
 
-  // 平滑迁移旧版默认主题色到新版 Cobalt 主色，保留用户手动选过的其它主题色
-  if (settingStore.systemThemeColor?.toUpperCase() === LEGACY_DEFAULT_THEME_COLOR) {
+  // 平滑迁移旧版默认主题色与多标签默认设置到 Obsidian Precision，保留用户后续手动调整
+  if (LEGACY_DEFAULT_THEME_COLORS.includes(settingStore.systemThemeColor?.toUpperCase())) {
     settingStore.systemThemeColor = AppConfig.systemMainColor[0]
+  }
+  try {
+    if (!localStorage.getItem(OBSIDIAN_MIGRATION_KEY)) {
+      settingStore.showWorkTab = false
+      settingStore.menuOpenWidth = 228
+      localStorage.setItem(OBSIDIAN_MIGRATION_KEY, '1')
+    }
+  } catch {
+    // 隐私模式忽略
   }
 
   // 根据系统偏好应用主题
@@ -155,8 +174,10 @@ export function initializeTheme() {
       el.setAttribute('class', currentTheme.className)
     }
 
-    // 设置主题颜色
-    setElementThemeColor(settingStore.systemThemeColor)
+    // 设置主题颜色（松林青石暗色自动使用极光翡翠青 #2DD4BF）
+    const isDark = actualTheme === SystemThemeEnum.DARK
+    const primary = resolveAdaptiveThemeColor(settingStore.systemThemeColor, isDark)
+    setElementThemeColor(primary)
 
     // 设置圆角
     document.documentElement.style.setProperty('--custom-radius', `${settingStore.customRadius}rem`)

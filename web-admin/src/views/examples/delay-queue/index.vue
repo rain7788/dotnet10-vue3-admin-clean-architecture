@@ -1,311 +1,454 @@
+<!-- Redis 延迟消息队列实验台（Obsidian Precision · 全幅发丝线工作台） -->
 <template>
-    <div class="pb-5">
-        <h2 class="mb-1 text-lg font-medium">Redis 延迟消息队列示例</h2>
-        <p class="mb-4 text-sm text-gray-500">
-            演示基于 Redis Sorted Set 实现的延迟队列：消息在指定延迟后才会被消费
+  <div class="obs-lab-page">
+    <header class="obs-list-head">
+      <div>
+        <h1 class="obs-list-title">原子延迟队列</h1>
+        <p class="obs-list-sub">
+          基于 Redis Sorted Set 与 Lua 原子脚本实现：支持精准定时触发、不覆盖去重与实时队列预览。
         </p>
+      </div>
+      <div class="flex-c gap-2">
+        <ElButton :loading="statusLoading || previewLoading" @click="refreshAll">
+          <ArtSvgIcon icon="ri:refresh-line" class="mr-1 text-sm" />
+          刷新队列
+        </ElButton>
+      </div>
+    </header>
 
-        <ElCard shadow="never" class="art-card-xs">
-            <!-- 队列状态 -->
-            <div class="mb-4">
-                <h3 class="mb-2 text-base font-medium">队列状态</h3>
-                <div class="flex items-center gap-6 flex-wrap">
-                    <div class="text-sm text-gray-600">
-                        总消息数：<span class="text-lg font-semibold text-primary">{{ status.totalCount }}</span>
-                    </div>
-                    <div class="text-sm text-gray-600">
-                        已到期 <span class="text-lg font-semibold text-red-500">{{ status.readyCount }}</span> 条
-                    </div>
-                    <div class="text-sm text-gray-600">
-                        等待中 <span class="text-lg font-semibold text-orange-500">{{ status.pendingCount }}</span> 条
-                    </div>
-                    <div v-if="status.nextFireAtUtc" class="text-sm text-gray-500">
-                        下一条到期：{{ formatTime(status.nextFireAtUtc) }}
-                    </div>
-                    <ElButton size="small" :loading="statusLoading" @click="refreshStatus">
-                        刷新
-                    </ElButton>
-                </div>
-            </div>
+    <!-- 队列指标通栏带 -->
+    <section class="lab-ribbon">
+      <div class="lab-ribbon-cell">
+        <div class="lab-ribbon-label">总消息数</div>
+        <div class="art-mono text-2xl font-semibold text-g-900 mt-1.5">{{ status.totalCount }}</div>
+      </div>
+      <div class="lab-ribbon-cell">
+        <div class="lab-ribbon-label">已到期（待消费）</div>
+        <div class="art-mono text-2xl font-semibold text-danger mt-1.5">{{ status.readyCount }}</div>
+      </div>
+      <div class="lab-ribbon-cell">
+        <div class="lab-ribbon-label">等待到期</div>
+        <div class="art-mono text-2xl font-semibold text-warning mt-1.5">
+          {{ status.pendingCount }}
+        </div>
+      </div>
+      <div class="lab-ribbon-cell">
+        <div class="lab-ribbon-label">下一条到期时间</div>
+        <div class="art-mono text-sm font-medium text-g-800 mt-2.5">
+          {{ status.nextFireAtUtc ? formatTime(status.nextFireAtUtc) : '暂无待触发任务' }}
+        </div>
+      </div>
+    </section>
 
-            <ElDivider />
+    <!-- 双栏工作台 -->
+    <section class="lab-split">
+      <div class="lab-col lab-col-left">
+        <!-- 投递 -->
+        <div class="lab-block">
+          <div class="lab-block-head">
+            <span class="lab-tag art-mono">PUBLISH</span>
+            <h3 class="lab-block-title">投递延迟任务</h3>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5 mt-3">
+            <ElInput
+              v-model="messageInput"
+              placeholder="消息负载，如：order:timeout:9001"
+              style="width: 260px"
+              @keyup.enter="handleEnqueue"
+            />
+            <ElInputNumber
+              v-model="delaySeconds"
+              :min="1"
+              :max="300"
+              :step="5"
+              controls-position="right"
+              style="width: 112px"
+            />
+            <span class="text-xs text-g-500">秒后到期</span>
+            <ElButton type="primary" :loading="sending" @click="handleEnqueue">投递</ElButton>
+          </div>
+          <div class="flex flex-wrap gap-2 mt-3">
+            <ElButton
+              size="small"
+              :loading="batchSending"
+              :disabled="batchSending"
+              @click="handleBatchSend(5, 10)"
+            >
+              5 条 · 10s
+            </ElButton>
+            <ElButton
+              size="small"
+              :loading="batchSending"
+              :disabled="batchSending"
+              @click="handleBatchSend(10, 30)"
+            >
+              10 条 · 30s
+            </ElButton>
+            <ElButton
+              size="small"
+              :loading="batchSending"
+              :disabled="batchSending"
+              @click="handleGradient"
+            >
+              梯度 5/15/30/60s
+            </ElButton>
+          </div>
+        </div>
 
-            <!-- 投递消息 -->
-            <div class="mb-4">
-                <h3 class="mb-2 text-base font-medium">投递延迟消息</h3>
-                <ElSpace wrap>
-                    <ElInput v-model="messageInput" placeholder="输入消息内容" style="width: 260px"
-                        @keyup.enter="handleEnqueue" />
-                    <div class="flex items-center gap-2">
-                        <ElInputNumber v-model="delaySeconds" :min="1" :max="300" :step="5" controls-position="right"
-                            style="width: 150px" />
-                        <span class="text-sm text-gray-500">秒后到期</span>
-                    </div>
-                    <ElButton type="primary" :loading="sending" @click="handleEnqueue">
-                        投递
-                    </ElButton>
-                </ElSpace>
-            </div>
-
-            <!-- 快捷操作 -->
-            <div class="mb-4">
-                <h3 class="mb-2 text-base font-medium">快捷操作</h3>
-                <ElSpace wrap>
-                    <ElButton :loading="batchSending" :disabled="batchSending" @click="handleBatchSend(5, 10)">
-                        5 条 · 10s 后到期
-                    </ElButton>
-                    <ElButton :loading="batchSending" :disabled="batchSending" @click="handleBatchSend(10, 30)">
-                        10 条 · 30s 后到期
-                    </ElButton>
-                    <ElButton :loading="batchSending" :disabled="batchSending" @click="handleGradient">
-                        梯度延迟（5/15/30/60s）
-                    </ElButton>
-                </ElSpace>
-            </div>
-
-            <ElDivider />
-
-            <!-- 消息预览 -->
+        <!-- 队列预览 -->
+        <div class="lab-block lab-block-last">
+          <div class="flex-cb mb-3">
             <div>
-                <div class="flex items-center justify-between mb-2">
-                    <h3 class="text-base font-medium">消息预览（不消费）</h3>
-                    <ElButton size="small" :loading="previewLoading" @click="refreshPreview">
-                        刷新预览
-                    </ElButton>
-                </div>
-                <ElTable v-if="previewList.length" :data="previewList" size="small" border stripe max-height="320">
-                    <ElTableColumn label="消息内容" prop="message" min-width="200" show-overflow-tooltip />
-                    <ElTableColumn label="状态" width="90" align="center">
-                        <template #default="{ row }">
-                            <ElTag :type="row.isReady ? 'success' : 'warning'" size="small">
-                                {{ row.isReady ? '已到期' : '等待中' }}
-                            </ElTag>
-                        </template>
-                    </ElTableColumn>
-                    <ElTableColumn label="到期时间" width="180" align="center">
-                        <template #default="{ row }">
-                            {{ formatTime(row.fireAtUtc) }}
-                        </template>
-                    </ElTableColumn>
-                    <ElTableColumn label="剩余" width="100" align="center">
-                        <template #default="{ row }">
-                            <span v-if="row.isReady" class="text-green-500">可消费</span>
-                            <span v-else class="text-orange-500">{{ row.remainingSeconds.toFixed(0) }}s</span>
-                        </template>
-                    </ElTableColumn>
-                </ElTable>
-                <div v-else class="text-sm text-gray-400 py-4 text-center">
-                    队列为空
-                </div>
+              <h3 class="lab-block-title">队列消息预览（只读不消费）</h3>
+              <p class="text-xs text-g-500 mt-0.5">
+                后台 Worker 每秒自动原子拉取到期消息，可在系统日志检索 [DemoDelayQueue]
+              </p>
             </div>
-        </ElCard>
+          </div>
 
-        <!-- 消费说明 -->
-        <ElCard shadow="never" class="art-card-xs mt-4">
-            <div class="mb-4">
-                <h3 class="mb-2 text-base font-medium">消费情况</h3>
-                <ElAlert type="info" :closable="false">
-                    <template #title>
-                        后台任务每秒自动轮询到期消息，请查看后端控制台日志：
-                    </template>
-                    <div class="mt-2 text-sm">
-                        <div>• 日志关键词：<code class="bg-gray-100 px-1 rounded">[DemoDelayQueue]</code></div>
-                        <div>• 消息到期后输出：<code class="bg-gray-100 px-1 rounded">消费到期消息: xxx</code></div>
-                    </div>
-                </ElAlert>
-            </div>
+          <ElTable
+            v-if="previewList.length"
+            :data="previewList"
+            size="small"
+            max-height="320"
+            class="lab-preview-table"
+          >
+            <ElTableColumn label="消息内容" prop="message" min-width="190" show-overflow-tooltip />
+            <ElTableColumn label="状态" width="84">
+              <template #default="{ row }">
+                <ElTag :type="row.isReady ? 'success' : 'warning'" size="small">
+                  {{ row.isReady ? '已到期' : '等待中' }}
+                </ElTag>
+              </template>
+            </ElTableColumn>
+            <ElTableColumn label="到期时间" width="110">
+              <template #default="{ row }">
+                <span class="art-mono text-xs text-g-600">{{ formatTime(row.fireAtUtc) }}</span>
+              </template>
+            </ElTableColumn>
+            <ElTableColumn label="剩余" width="76" align="right">
+              <template #default="{ row }">
+                <span v-if="row.isReady" class="art-mono text-xs text-success">可消费</span>
+                <span v-else class="art-mono text-xs text-warning">
+                  {{ row.remainingSeconds.toFixed(0) }}s
+                </span>
+              </template>
+            </ElTableColumn>
+          </ElTable>
+          <div v-else class="lab-empty">当前延迟队列为空，投递任务后将实时呈现在此。</div>
+        </div>
+      </div>
 
-            <ElDivider />
+      <!-- 右侧后端调用参考 -->
+      <div class="lab-col">
+        <div class="mb-4">
+          <h3 class="text-sm font-semibold text-g-900">后端 C# 调用参考</h3>
+          <p class="text-xs text-g-500 mt-1">ZRANGEBYSCORE + ZREM 封装在单次 Lua 脚本中，多节点并发安全</p>
+        </div>
 
-            <!-- 用法说明 -->
-            <h3 class="mb-2 text-base font-medium">后端用法说明</h3>
-            <div class="text-sm text-gray-600 space-y-4">
-                <div>
-                    <p class="font-medium mb-1">投递延迟消息</p>
-                    <pre class="bg-gray-50 rounded p-3 overflow-x-auto"><code>// 单条投递：10 秒后到期
-                    _cache.DelayQueuePublish("order:timeout", orderId, TimeSpan.FromSeconds(10));
+        <div class="mb-5">
+          <div class="text-xs font-medium text-g-700 mb-2">投递延迟消息</div>
+          <pre class="lab-code art-mono"><code>_cache.DelayQueuePublish("order:timeout", orderId, TimeSpan.FromSeconds(10));
 
-                    // 批量投递：不覆盖已有消息的延迟时间
-                    _cache.DelayQueuePublishBatch("notify:batch", messages, TimeSpan.FromMinutes(5), overwrite:
-                    false);</code></pre>
-                </div>
+_cache.DelayQueuePublishBatch(
+    "notify:batch", messages, TimeSpan.FromMinutes(5), overwrite: false);</code></pre>
+        </div>
 
-                <div>
-                    <p class="font-medium mb-1">消费到期消息（Worker 中调用）</p>
-                    <pre class="bg-gray-50 rounded p-3 overflow-x-auto"><code>// 原子性消费：Lua 脚本保证 ZRANGEBYSCORE + ZREM 原子执行
-                    var messages = _cache.DelayQueueConsume("order:timeout", maxCount: 20);
-                    foreach (var msg in messages)
-                    {
-                    // 处理到期消息（如：关闭超时订单）
-                    await CloseTimeoutOrder(msg);
-                    }</code></pre>
-                </div>
+        <div class="mb-5">
+          <div class="text-xs font-medium text-g-700 mb-2">原子消费到期消息</div>
+          <pre class="lab-code art-mono"><code>var messages = _cache.DelayQueueConsume("order:timeout", maxCount: 20);
+foreach (var msg in messages)
+{
+    await CloseTimeoutOrder(msg);
+}</code></pre>
+        </div>
 
-                <div>
-                    <p class="font-medium mb-1">查询队列状态</p>
-                    <pre class="bg-gray-50 rounded p-3 overflow-x-auto"><code>var info =
-                    _cache.DelayQueueStatus("order:timeout");
-                    // info.TotalCount — 总消息数
-                    // info.ReadyCount — 已到期待消费
-                    // info.PendingCount — 未到期等待中
-                    // info.NextFireAtUtc — 下一条到期时间</code></pre>
-                </div>
-
-                <div>
-                    <p class="font-medium mb-1">实现原理</p>
-                    <ul class="list-disc list-inside pl-2">
-                        <li><code class="bg-gray-100 px-1 rounded">ZADD</code> — score 为到期 Unix 时间戳（毫秒），member 为消息内容
-                        </li>
-                        <li><code class="bg-gray-100 px-1 rounded">ZRANGEBYSCORE + ZREM</code> — Lua
-                            脚本原子取出到期消息并删除，多消费者安全</li>
-                        <li><code class="bg-gray-100 px-1 rounded">overwrite</code> — true 用 ZADD（覆盖），false 用 ZADD
-                            NX（不覆盖）</li>
-                    </ul>
-                </div>
-
-                <div>
-                    <p class="font-medium mb-1">适用场景</p>
-                    <ul class="list-disc list-inside pl-2">
-                        <li>订单超时自动关闭（下单后 30 分钟未支付）</li>
-                        <li>延迟通知推送（活动开始前 10 分钟提醒）</li>
-                        <li>定时重试（失败后 N 秒自动重试）</li>
-                        <li>优惠券到期提醒</li>
-                    </ul>
-                </div>
-            </div>
-        </ElCard>
-    </div>
+        <div class="lab-spec-list">
+          <div class="lab-spec-item">
+            <span class="art-mono text-xs text-theme">ZADD</span>
+            <span>score 存 Unix 毫秒时间戳，member 存任务负载</span>
+          </div>
+          <div class="lab-spec-item">
+            <span class="art-mono text-xs text-theme">Lua Atomic</span>
+            <span>单脚本取出并移除到期项，避免多 Pod 重复消费</span>
+          </div>
+          <div class="lab-spec-item">
+            <span class="art-mono text-xs text-theme">适用场景</span>
+            <span>订单超时关单、异步退避重试、定时提醒推送</span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
-import { ElMessage } from 'element-plus'
-import {
+  import { ref, onMounted, onUnmounted } from 'vue'
+  import { ElMessage } from 'element-plus'
+  import {
     fetchDelayEnqueue,
     fetchDelayBatchEnqueue,
     fetchDelayQueueStatus,
     fetchDelayQueuePreview
-} from '@/api/demo'
+  } from '@/api/demo'
 
-const messageInput = ref('')
-const delaySeconds = ref(10)
-const sending = ref(false)
-const batchSending = ref(false)
-const statusLoading = ref(false)
-const previewLoading = ref(false)
+  defineOptions({ name: 'DelayQueue' })
 
-const status = ref({ totalCount: 0, readyCount: 0, pendingCount: 0, nextFireAtUtc: null as string | null })
-const previewList = ref<any[]>([])
+  const messageInput = ref('')
+  const delaySeconds = ref(10)
+  const sending = ref(false)
+  const batchSending = ref(false)
+  const statusLoading = ref(false)
+  const previewLoading = ref(false)
 
-let refreshTimer: number | null = null
+  const status = ref({
+    totalCount: 0,
+    readyCount: 0,
+    pendingCount: 0,
+    nextFireAtUtc: null as string | null
+  })
+  const previewList = ref<any[]>([])
 
-const formatTime = (utcStr: string) => {
+  let refreshTimer: number | null = null
+
+  const formatTime = (utcStr: string) => {
     if (!utcStr) return '-'
     const d = new Date(utcStr.endsWith('Z') ? utcStr : utcStr + 'Z')
-    return d.toLocaleTimeString()
-}
+    return d.toLocaleTimeString('zh-CN', { hour12: false })
+  }
 
-const refreshStatus = async () => {
+  const refreshStatus = async () => {
     statusLoading.value = true
     try {
-        status.value = await fetchDelayQueueStatus()
+      status.value = await fetchDelayQueueStatus()
     } catch {
-        // 全局拦截器已处理
+      // 全局拦截器已处理
     } finally {
-        statusLoading.value = false
+      statusLoading.value = false
     }
-}
+  }
 
-const refreshPreview = async () => {
+  const refreshPreview = async () => {
     previewLoading.value = true
     try {
-        previewList.value = await fetchDelayQueuePreview(30)
+      previewList.value = await fetchDelayQueuePreview(30)
     } catch {
-        // 全局拦截器已处理
+      // 全局拦截器已处理
     } finally {
-        previewLoading.value = false
+      previewLoading.value = false
     }
-}
+  }
 
-const refreshAll = async () => {
+  const refreshAll = async () => {
     await Promise.all([refreshStatus(), refreshPreview()])
-}
+  }
 
-const handleEnqueue = async () => {
+  const handleEnqueue = async () => {
     if (!messageInput.value.trim()) {
-        ElMessage.warning('请输入消息内容')
-        return
+      ElMessage.warning('请输入消息内容')
+      return
     }
     sending.value = true
     try {
+      await fetchDelayEnqueue({
+        message: messageInput.value,
+        delaySeconds: delaySeconds.value
+      })
+      ElMessage.success(`已投递，${delaySeconds.value}s 后到期`)
+      messageInput.value = ''
+      await refreshAll()
+    } catch {
+      // 全局拦截器已处理
+    } finally {
+      sending.value = false
+    }
+  }
+
+  const handleBatchSend = async (count: number, delay: number) => {
+    batchSending.value = true
+    try {
+      const messages = Array.from(
+        { length: count },
+        (_, i) => `延迟测试 ${i + 1}/${count} - ${new Date().toLocaleTimeString()}`
+      )
+      await fetchDelayBatchEnqueue({ messages, delaySeconds: delay })
+      ElMessage.success(`已批量投递 ${count} 条，${delay}s 后到期`)
+      await refreshAll()
+    } catch {
+      // 全局拦截器已处理
+    } finally {
+      batchSending.value = false
+    }
+  }
+
+  const handleGradient = async () => {
+    batchSending.value = true
+    try {
+      const delays = [5, 15, 30, 60]
+      for (const d of delays) {
         await fetchDelayEnqueue({
-            message: messageInput.value,
-            delaySeconds: delaySeconds.value
+          message: `梯度消息 · ${d}s 后到期 - ${new Date().toLocaleTimeString()}`,
+          delaySeconds: d
         })
-        ElMessage.success(`已投递，${delaySeconds.value}s 后到期`)
-        messageInput.value = ''
-        await refreshAll()
+      }
+      ElMessage.success('已投递 4 条梯度延迟消息')
+      await refreshAll()
     } catch {
-        // 全局拦截器已处理
+      // 全局拦截器已处理
     } finally {
-        sending.value = false
+      batchSending.value = false
     }
-}
+  }
 
-const handleBatchSend = async (count: number, delay: number) => {
-    batchSending.value = true
-    try {
-        const messages = Array.from({ length: count }, (_, i) =>
-            `延迟测试 ${i + 1}/${count} - ${new Date().toLocaleTimeString()}`
-        )
-        await fetchDelayBatchEnqueue({ messages, delaySeconds: delay })
-        ElMessage.success(`已批量投递 ${count} 条，${delay}s 后到期`)
-        await refreshAll()
-    } catch {
-        // 全局拦截器已处理
-    } finally {
-        batchSending.value = false
-    }
-}
+  onMounted(() => {
+    void refreshAll()
+    refreshTimer = window.setInterval(() => void refreshAll(), 2000)
+  })
 
-const handleGradient = async () => {
-    batchSending.value = true
-    try {
-        const delays = [5, 15, 30, 60]
-        for (const d of delays) {
-            await fetchDelayEnqueue({
-                message: `梯度消息 · ${d}s 后到期 - ${new Date().toLocaleTimeString()}`,
-                delaySeconds: d
-            })
-        }
-        ElMessage.success('已投递 4 条梯度延迟消息')
-        await refreshAll()
-    } catch {
-        // 全局拦截器已处理
-    } finally {
-        batchSending.value = false
-    }
-}
-
-onMounted(() => {
-    refreshAll()
-    refreshTimer = window.setInterval(() => refreshAll(), 2000)
-})
-
-onUnmounted(() => {
+  onUnmounted(() => {
     if (refreshTimer) clearInterval(refreshTimer)
-})
+  })
 </script>
 
-<style scoped>
-code {
-    font-family: 'Courier New', monospace;
-    font-size: 0.9em;
-}
+<style lang="scss" scoped>
+  .obs-lab-page {
+    width: 100%;
 
-pre {
-    font-family: 'Courier New', monospace;
-    font-size: 0.85em;
-    line-height: 1.5;
-}
+    :deep(.el-button + .el-button) {
+      margin-left: 0;
+    }
+  }
+
+  .lab-ribbon {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    border-top: 1px solid var(--art-card-border);
+    border-bottom: 1px solid var(--art-card-border);
+  }
+
+  .lab-ribbon-cell {
+    padding: 18px 32px;
+    border-right: 1px solid var(--art-card-border);
+
+    &:last-child {
+      border-right: none;
+    }
+  }
+
+  .lab-ribbon-label {
+    font-size: 11.5px;
+    color: var(--art-gray-500);
+  }
+
+  .lab-split {
+    display: grid;
+    grid-template-columns: 1.35fr 1fr;
+  }
+
+  .lab-col {
+    padding: 24px 32px 36px;
+  }
+
+  .lab-col-left {
+    border-right: 1px solid var(--art-card-border);
+  }
+
+  .lab-block {
+    padding-bottom: 20px;
+    margin-bottom: 20px;
+    border-bottom: 1px solid var(--art-card-border);
+
+    &.lab-block-last {
+      padding-bottom: 0;
+      margin-bottom: 0;
+      border-bottom: none;
+    }
+  }
+
+  .lab-block-head {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .lab-tag {
+    padding: 2px 6px;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--theme-color);
+    background: var(--art-el-active-color);
+    border-radius: 4px;
+  }
+
+  .lab-block-title {
+    margin: 0;
+    font-size: 13.5px;
+    font-weight: 620;
+    color: var(--art-gray-900);
+  }
+
+  .lab-empty {
+    padding: 28px 16px;
+    font-size: 12.5px;
+    color: var(--art-gray-500);
+    text-align: center;
+    background: var(--art-surface-subtle);
+    border: 1px dashed var(--default-border-dashed);
+    border-radius: 8px;
+  }
+
+  .lab-code {
+    padding: 12px 14px;
+    margin: 0;
+    overflow-x: auto;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--art-gray-800);
+    background: var(--art-surface-subtle);
+    border: 1px solid var(--art-card-border);
+    border-radius: 8px;
+  }
+
+  .lab-spec-list {
+    display: flex;
+    flex-direction: column;
+    border-top: 1px solid var(--art-card-border);
+  }
+
+  .lab-spec-item {
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+    padding: 10px 0;
+    font-size: 12.5px;
+    color: var(--art-gray-600);
+    border-bottom: 1px solid var(--art-card-border);
+  }
+
+  @media (width <= 1040px) {
+    .lab-ribbon {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .lab-split {
+      grid-template-columns: 1fr;
+    }
+
+    .lab-col-left {
+      border-right: none;
+      border-bottom: 1px solid var(--art-card-border);
+    }
+  }
+
+  @media (width <= 640px) {
+    .lab-ribbon {
+      grid-template-columns: 1fr;
+    }
+
+    .lab-ribbon-cell,
+    .lab-col {
+      padding-right: 16px;
+      padding-left: 16px;
+    }
+  }
 </style>

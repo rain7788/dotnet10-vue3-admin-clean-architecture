@@ -31,7 +31,7 @@ Art Admin 是一个 **AI 友好的全栈后台管理框架**，基于 **.NET 10 
 
 ### 高颜值定制前端
 
-前端基于 [art-design-pro](https://www.artd.pro/docs/zh/guide/introduce.html) 深度定制，结合 Vue 3 + Element Plus + TailwindCSS 4 打造 **Cobalt Air 桌面级浮岛视窗**与浅/深双色体系，内置精简 CRUD 表格规范、动态权限路由与前端发版无感更新检测。
+前端基于 [art-design-pro](https://www.artd.pro/docs/zh/guide/introduce.html) 深度重构，结合 Vue 3 + Element Plus + TailwindCSS 4 打造 **Obsidian Precision 全幅发丝线工作台**（自动跟随系统深浅色），内置真实后端遥测总览指挥舱、按需筛选芯片、动态权限路由与前端发版无感更新检测。
 
 > 底层通用模板能力（布局、国际化、基础主题机制等）可参考 [art-design-pro 官方文档](https://www.artd.pro/docs/zh/)
 
